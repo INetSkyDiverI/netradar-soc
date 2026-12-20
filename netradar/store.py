@@ -179,7 +179,7 @@ class Store:
             "AND source='live' GROUP BY src ORDER BY r DESC LIMIT 50", (since,))]
         return out
 
-    def attack_trend(self, since: float, now: float, buckets: int = 24) -> dict:
+    def attack_trend(self, since: float, now: float, buckets: int = 24, after: float = 0.0) -> dict:
         """Andamento di ciascuno dei dieci attacchi: in ogni intervallo, quanti erano in corso.
         Escluse le attivita' informative (quelle di questo PC)."""
         step = max(1.0, (now - since) / buckets)
@@ -189,7 +189,7 @@ class Store:
         other = 0
         for row in self._query("SELECT id, kind, first_seen, last_seen FROM events WHERE last_seen>? AND first_seen<=? "
                                "AND false_positive=0 AND source='live' AND severity NOT IN ('NORMAL','INFORMATION') "
-                               "ORDER BY last_seen", (since, now)):
+                               "ORDER BY last_seen", (max(since, after), now)):
             attack = group.get(row["kind"])
             if attack is None:
                 other += 1

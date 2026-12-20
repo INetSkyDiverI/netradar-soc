@@ -122,7 +122,7 @@ class Handler(BaseHTTPRequestHandler):
             span = min(30 * 86400, max(600, int(float(query.get("range", 86400)))))
             buckets = {600: 30, 3600: 12, 86400: 24, 604800: 28}.get(span, 30)
             end = (time.time() // (span / buckets) + 1) * (span / buckets)
-            self._json(app.store.attack_trend(end - span, end, buckets))
+            self._json(app.store.attack_trend(end - span, end, buckets, app.settings["cleared_at"]))
         elif path == "/api/rules":
             self._json({"rules": app.engine.rules, "versions": app.store.rule_versions()})
         elif path == "/api/export":

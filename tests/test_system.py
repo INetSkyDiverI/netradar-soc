@@ -106,6 +106,24 @@ class AlertSettingsTests(unittest.TestCase):
                 app.store.close()
 
 
+class ClearScreenTests(unittest.TestCase):
+    def test_hides_finished_events_but_keeps_the_archive(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = App(folder, capture=False)
+            try:
+                app.store._execute("INSERT INTO events(id, kind, category, severity, risk, src, first_seen, last_seen, false_positive, source) "
+                                   "VALUES('a','scan.syn','nmap','HIGH',70,'203.0.113.5',?,?,0,'live')", (time.time() - 60, time.time() - 60))
+                shown = lambda: (app.state(0)["summary"]["total"], len(app.state(0)["events"]))
+                self.assertEqual(shown(), (1, 1))
+                self.assertGreater(app.update_settings({"cleared_at": 1})["cleared_at"], time.time() - 5)
+                self.assertEqual(shown(), (0, 0))
+                self.assertEqual(len(app.store.events()), 1)             # l'archivio non si tocca
+                app.update_settings({"cleared_at": 0})
+                self.assertEqual(shown(), (1, 1))
+            finally:
+                app.store.close()
+
+
 class AttackTrendTests(unittest.TestCase):
     def test_ten_series(self):
         with tempfile.TemporaryDirectory() as folder:

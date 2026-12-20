@@ -39,6 +39,7 @@ DEFAULT_SETTINGS = {
     "home": "IT",
     "home_pos": None,
     "home_acc": None,          # precisione in metri, se la posizione e' stata rilevata
+    "cleared_at": 0.0,         # "Pulisci schermo": nasconde cio' che e' finito prima; l'archivio resta
 }
 EVENT_FIELDS = ["id", "name", "category", "severity", "risk", "certainty", "src", "dst", "sport", "dport", "proto",
                 "first_seen", "last_seen", "count", "packets", "reason", "evidence", "mitigation", "false_positive", "source"]
@@ -313,7 +314,7 @@ class App:
         now = time.time()
         with self.lock:
             values = sorted((e["risk"] * max(0.0, 1 - (now - e["last_seen"]) / 900) for e in self.engine.events.values()
-                             if not e["false_positive"]), reverse=True)
+                             if not e["false_positive"] and e["last_seen"] > self.settings["cleared_at"]), reverse=True)
         score = 0
         if values:
             score = min(100, int(values[0] + min(12, sum(v > 20 for v in values[1:]) * 3)))
@@ -472,7 +473,7 @@ class App:
             return self.peripherals_cache
 
     def attack_map(self, hours: float) -> dict:
-        since = time.time() - max(1.0, min(24 * 30, hours)) * 3600
+        since = max(time.time() - max(1.0, min(24 * 30, hours)) * 3600, self.settings["cleared_at"])
         events = self.store.events(since=since, include_false=False, limit=5000)
         with self.lock:
             local_ips = set(self.engine.local_ips)
@@ -480,9 +481,9 @@ class App:
                     home_acc=self.settings["home_acc"])
 
     def state(self, since: int) -> dict:
-        day = time.time() - 86400
-        summary = self.store.summary(day)
-        recent = self.store.events(since=time.time() - 3600, include_false=False, limit=200)
+        cleared = self.settings["cleared_at"]
+        summary = self.store.summary(max(time.time() - 86400, cleared))
+        recent = self.store.events(since=max(time.time() - 3600, cleared), include_false=False, limit=200)
         with self.lock:
             wifi_networks = self.wifi_state["networks"]
             engine = self.engine
@@ -528,6 +529,8 @@ class App:
             code = str(changes["home"]).upper()
             if len(code) == 2 and code.isascii() and code.isalpha():
                 merged["home"] = code
+        if "cleared_at" in changes:       # l'ora la decide il motore; 0 = mostra di nuovo tutto
+            merged["cleared_at"] = time.time() if changes["cleared_at"] else 0.0
         if "home_pos" in changes:
             # Posizione scelta o rilevata [longitudine, latitudine]; None = centro del paese.
             point = changes["home_pos"]

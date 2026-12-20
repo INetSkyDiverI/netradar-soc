@@ -796,6 +796,7 @@ const saveAudio = changes => { Sound.configure(changes); saveSettings({ audio: S
 function applyHeader() {
   $("profile").value = Sound.settings.profile;
   $("mute").innerHTML = iconSvg(Sound.settings.muted || Sound.settings.profile === "silent" ? "soundOff" : "sound");
+  $("clearUndo").hidden = !state.settings.cleared_at;
   radar.low = state.settings.low_power;
   document.body.classList.toggle("low", radar.low);
   $("lowPower").classList.toggle("on", radar.low);
@@ -967,6 +968,17 @@ $("zoomReset").onclick = () => radar.reset();
 $("sweep").onclick = () => saveSettings({ sweep: !state.settings.sweep });
 $("arrange").onclick = () => { radar.arrange(); Sound.play("confirm"); };
 $("lowPower").onclick = () => saveSettings({ low_power: !state.settings.low_power });
+// Pulisci schermo: azzera quello che si vede (radar, feed, contatori, grafici, mappa), non l'archivio.
+async function setCleared(value) {
+  try {
+    state.settings = await api("/api/settings", { cleared_at: value });
+    for (const id of ["msg", "drawer"]) { if (id === "msg") $(id).close(); else closeDrawer(); }
+    applyHeader(); tick = 0;              // il prossimo aggiornamento (entro un secondo) ridisegna la pagina
+    toast(value ? "Schermo pulito. Gli eventi restano nell'archivio." : "Mostro di nuovo tutto."); Sound.play("confirm");
+  } catch (error) { fail(error); }
+}
+$("clearScreen").onclick = () => setCleared(1);
+$("clearUndo").onclick = () => setCleared(0);
 $("mute").onclick = () => saveAudio({ muted: !Sound.settings.muted });
 $("profile").onchange = e => { saveAudio({ profile: e.target.value, muted: false }); Sound.play("confirm"); };
 $("fullscreen").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();

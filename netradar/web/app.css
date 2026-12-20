@@ -349,3 +349,4 @@ dialog button, .drawer button, .kind, .badge, th, time { overflow-wrap: normal; 
 .attack.live .foot { color: var(--c); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .attack.flash { animation: none; } }
 pre.cmd { margin: 4px 0 12px; padding: 9px 11px; background: #050b14; border: 1px solid var(--line); border-radius: 7px; font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 700px) { header { gap: 6px; padding-left: 8px; padding-right: 8px; } header .brand div, header .riskbox, header #profile, header #fullscreen { display: none; } }

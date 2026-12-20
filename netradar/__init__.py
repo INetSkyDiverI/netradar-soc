@@ -1,3 +1,3 @@
 """NetRADAR SOC - monitoraggio difensivo di rete in tempo reale."""
 
-__version__ = "3.1.2"
+__version__ = "3.1.3"
