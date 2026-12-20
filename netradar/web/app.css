@@ -329,10 +329,12 @@ dialog button, .drawer button, .kind, .badge, th, time { overflow-wrap: normal; 
 .ip-title h2.long { font-size: 20px; }
 
 .attacks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.attack { display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: left; padding: 11px 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-.attack.seen { border-color: #fb923c80; }
+.attack { display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: left; padding: 11px 13px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 10px; }
+.attack.seen { border-color: color-mix(in srgb, var(--c) 55%, transparent); border-top-color: var(--c); background: color-mix(in srgb, var(--c) 7%, var(--panel)); }
+.attack .head b::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--c); }
+.attack.seen strong { color: var(--c); }
 .attack.flash { animation: attack-flash 1.6s ease-out; }
-@keyframes attack-flash { from { background: #fb923c55; border-color: #fb923c; } }
+@keyframes attack-flash { from { background: color-mix(in srgb, var(--c) 40%, var(--panel)); border-color: var(--c); } }
 .attack .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .attack strong { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .attack:not(.seen) strong { color: var(--muted); }

@@ -596,9 +596,10 @@ function drawDonut(summary) {
     <ul>${parts.map(p => `<li><i style="background:${p.color}"></i>${p.name}<b>${p.n}</b><span>${total ? Math.round(p.n / total * 100) : 0}%</span></li>`).join("")}</ul>`;
 }
 
-// Dieci grafici piccoli, uno per attacco: stesso colore e stesso asse del tempo, scala propria indicata in ogni riquadro.
+// Dieci grafici piccoli, uno per attacco: ognuno col suo colore fisso, stesso asse del tempo, scala propria indicata nel riquadro.
 // I riquadri si creano una volta sola, così il passaggio del mouse e la tastiera non li perdono a ogni aggiornamento.
-const CHART_COLOR = "#3987e5";
+// Nello stesso ordine dell'elenco degli attacchi: il colore segue l'attacco, non il numero di eventi.
+const ATTACK_COLORS = ["#3b8ef0", "#22c3d6", "#f2883a", "#f2cc3d", "#f0524f", "#ec5fb0", "#9d7bf2", "#35c46a", "#a8cf3a", "#c9966b"];
 let refreshing = false;
 async function refreshAttacks() {
   if (refreshing) return;                  // mai due richieste insieme: la più vecchia sovrascriverebbe la nuova
@@ -622,6 +623,7 @@ function renderAttacks() {
       <span class="head"><b>${esc(a.name)}</b><strong></strong></span><small>${esc(a.about)}</small>
       <canvas></canvas><span class="foot"></span></button>`).join("");
     for (const card of grid.children) {
+      card.style.setProperty("--c", ATTACK_COLORS[card.dataset.attack]);
       const canvas = card.querySelector("canvas");
       canvas.onpointermove = e => { card.hover = e.offsetX / canvas.clientWidth; drawAttack(card); };
       canvas.onpointerleave = () => { card.hover = null; drawAttack(card); };
@@ -643,6 +645,7 @@ function renderAttacks() {
   drawCharts();
 }
 function drawAttack(card) {
+  const color = ATTACK_COLORS[card.dataset.attack];
   const canvas = card.querySelector("canvas"), values = trend.attacks[card.dataset.attack].series, box = canvas.getBoundingClientRect();
   if (!box.width || values.length < 2) return;
   const ratio = devicePixelRatio || 1;
@@ -656,17 +659,17 @@ function drawAttack(card) {
   c.textAlign = "left"; c.fillText(timeLabel(trend.ts[0]), left, box.height - 3);
   c.textAlign = "right"; c.fillText(timeLabel(trend.ts[trend.ts.length - 1]), left + w, box.height - 3);
   const fill = c.createLinearGradient(0, top, 0, top + h);
-  fill.addColorStop(0, CHART_COLOR + "66"); fill.addColorStop(1, CHART_COLOR + "00");
+  fill.addColorStop(0, color + "66"); fill.addColorStop(1, color + "00");
   c.fillStyle = fill; c.beginPath(); c.moveTo(left, top + h);
   values.forEach((v, i) => c.lineTo(x(i), y(v)));
   c.lineTo(left + w, top + h); c.fill();
-  c.strokeStyle = CHART_COLOR; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
+  c.strokeStyle = color; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
   values.forEach((v, i) => i ? c.lineTo(x(i), y(v)) : c.moveTo(x(i), y(v)));
   c.stroke();
   if (card.hover != null) {
     const i = Math.max(0, Math.min(values.length - 1, Math.round((card.hover * box.width - left) / w * (values.length - 1))));
     c.strokeStyle = "#7f97ab"; c.lineWidth = 1; c.beginPath(); c.moveTo(x(i), top); c.lineTo(x(i), top + h); c.stroke();
-    c.fillStyle = CHART_COLOR; c.beginPath(); c.arc(x(i), y(values[i]), 4, 0, Math.PI * 2); c.fill();
+    c.fillStyle = color; c.beginPath(); c.arc(x(i), y(values[i]), 4, 0, Math.PI * 2); c.fill();
     const text = `${timeLabel(trend.ts[i])}: ${values[i]}`;
     c.textAlign = "left"; const width = c.measureText(text).width + 12, bx = Math.max(0, Math.min(x(i) + 8, box.width - width));
     c.fillStyle = "#081220"; c.fillRect(bx, top, width, 18); c.fillStyle = "#e4f1f7"; c.fillText(text, bx + 6, top + 13);
