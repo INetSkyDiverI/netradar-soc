@@ -56,6 +56,19 @@ def default_data_dir() -> str:
     return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "netradar-soc")
 
 
+def system_info() -> dict:
+    """Sistema di questo computer: decide quali comandi suggerire in "Cosa fare"."""
+    family = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
+    distro = ""
+    if family == "linux":
+        try:
+            with open("/etc/os-release", encoding="utf-8") as handle:
+                distro = next((line[3:].strip().strip('"') for line in handle if line.startswith("ID=")), "")
+        except OSError:
+            pass
+    return {"family": family, "distro": distro}
+
+
 def lan_connections(connections: list, local_ips: set) -> list:
     """Altri host della rete con connessioni TCP aperte verso/da questo computer."""
     peers: dict = {}
@@ -493,6 +506,7 @@ class App:
                 "hosts": sorted(self.hosts.values(), key=lambda h: tuple(map(int, h["ip"].split(".")))),
                 "discovery": dict(self.discovery, busy=bool(self.discovery_thread and self.discovery_thread.is_alive())),
                 "network": {"adapters": self.adapters, "public_ip": self.public_ip},
+                "system": system_info(),
                 "learning": {"active": engine.learning, "elapsed_min": round(elapsed / 60, 1),
                              "target_min": engine.rules["learning_minutes"], "samples": len(engine.samples),
                              "ml_ready": bool(engine.forest.forest)},

@@ -27,6 +27,8 @@ STRONG_VERSION_MARKS = (b"nice%20ports%2C/Tri%6Eity", b"OPTIONS sip:nm SIP", b"F
 WEAK_VERSION_PROBES = (b"\r\n\r\n", b"GET / HTTP/1.0\r\n\r\n", b"HELP\r\n", b"OPTIONS / HTTP/1.0\r\n\r\n",
                        b"OPTIONS / RTSP/1.0\r\n\r\n")
 MAX_PROBES, MAX_FLOWS, MAX_SOURCES = 6000, 40000, 4000
+OWN_PORT_TTL = 900     # per quanto una porta usata da questo PC resta "nostra"
+UDP_FLOOD_SECONDS = 3  # secondi oltre soglia (negli ultimi 5) prima di parlare di flood UDP
 FEATURES = ["pacchetti", "byte", "connessioni", "destinazioni", "porte", "quota SYN", "quota UDP", "quota ICMP", "query DNS"]
 
 
@@ -96,6 +98,8 @@ class Engine:
         self.probes: dict = defaultdict(lambda: deque(maxlen=MAX_PROBES))
         self.dirty_sources: set = set()
         self.midstream: set = set()           # dati visti su connessioni di cui non si e' visto l'inizio
+        self.own_ports: dict = {}             # (protocollo, porta) usata da questo PC -> ultimo invio
+        self.flood_seconds: dict = {}         # (tipo, dst) -> secondi recenti oltre soglia
         self.analyzed: dict = {}              # sorgente -> istante dell'ultima sonda gia' valutata
         self.reported: dict = {}              # controllo lento -> istante dell'ultima prova segnalata
         self.ssh_endpoints: set = set()
@@ -226,8 +230,12 @@ class Engine:
         self._sanity(packet, source_kind)
         if source_kind in ("unspecified", "multicast"):
             return
-        if packet.src in self.local_ips and self.now < self.own_scan_until:
-            return
+        if packet.src in self.local_ips:
+            # Gli RST non contano: li manda anche una porta chiusa a chi la sta scandendo.
+            if packet.proto == "UDP" or (packet.proto == "TCP" and not packet.flags & RST):
+                self.own_ports[(packet.proto, packet.sport)] = self.now
+            if self.now < self.own_scan_until:
+                return
         if packet.proto == "TCP":
             self._tcp(packet)
         elif packet.proto == "UDP":
@@ -359,6 +367,8 @@ class Engine:
         # Nessun flusso noto: flag che non aprono connessioni.
         if flags & RST:
             return
+        if flags not in (0, FIN | PSH | URG) and self._own_port(p):
+            return                      # coda di una connessione aperta da questo PC
         if flags & ACK and p.payload:
             if reverse in self.midstream:
                 return self._adopt(p, key)
@@ -377,6 +387,10 @@ class Engine:
             self._add_probe(p, "maimon")
         elif flags == ACK and not p.payload:
             self._add_probe(p, "ack")
+
+    def _own_port(self, p) -> bool:
+        """Vero se il pacchetto arriva su una porta che questo PC sta usando: e' una risposta, non una sonda."""
+        return p.dst in self.local_ips and self.now - self.own_ports.get((p.proto, p.dport), float("-inf")) < OWN_PORT_TTL
 
     def _adopt(self, p, key):
         """Dati nei due sensi: e' una connessione aperta prima che la cattura la vedesse, non una scansione.
@@ -491,6 +505,8 @@ class Engine:
             flow.in_bytes += len(p.payload)
             self._transfer(p.dst, p.src, 0, len(p.payload))
             return
+        if p.src not in self.local_ips and self._own_port(p):
+            return          # risposte a ricerche in rete (TV, telefoni) e traffico video (QUIC)
         if key not in self.flows:
             if len(self.flows) >= MAX_FLOWS:
                 self.flows.clear()
@@ -707,6 +723,11 @@ class Engine:
             if kind == "syn" and len(ports) > 20:
                 continue        # molte porte: e' una scansione veloce, non un flood
             if count >= self.rules[f"{kind}_flood_pps"]:
+                if kind == "udp":       # un picco di un secondo e' un video o un download, non un flood
+                    seconds = [s for s in self.flood_seconds.get((kind, dst), []) if self.second - s < 5] + [self.second]
+                    self.flood_seconds[(kind, dst)] = seconds
+                    if len(seconds) < UDP_FLOOD_SECONDS:
+                        continue
                 many = len(sources) >= 10
                 top = sorted(sources)[0] if len(sources) == 1 else ""
                 self.emit(f"dos.{kind}", top, dst, proto=kind.upper(), packets_count=count, certainty="probabile",
@@ -876,7 +897,9 @@ class Engine:
                 bursts = 1 + sum(1 for a, b in zip(items, items[1:]) if b.ts - a.ts > 45)
                 if not self._fresh(("slow", source, dst), items[-1].ts):
                     continue
-                self.emit("scan.slow", source, dst, proto="TCP/UDP", packets_count=len(items), certainty="probabile",
+                # Chi scandisce passa dalle porte dei servizi: se sono tutte alte e' solo un sospetto.
+                certainty = "probabile" if any(port < 1024 for port in ports) else "possibile"
+                self.emit("scan.slow", source, dst, proto="TCP/UDP", packets_count=len(items), certainty=certainty,
                           ports=ports,
                           evidence=[f"Porte: {len(ports)} in {duration / 60:.0f} minuti",
                                     f"Andamento: {'intermittente, ' + str(bursts) + ' raffiche' if bursts > 2 else 'lento e continuo'}"],

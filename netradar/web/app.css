@@ -328,8 +328,8 @@ dialog button, .drawer button, .kind, .badge, th, time { overflow-wrap: normal; 
 .events .kind { min-width: max-content; }
 .ip-title h2.long { font-size: 20px; }
 
-.attacks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.attack { display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: left; padding: 11px 13px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 10px; }
+.attacks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.attack { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 4px 18px; text-align: left; padding: 11px 13px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 10px; }
 .attack.seen { border-color: color-mix(in srgb, var(--c) 55%, transparent); border-top-color: var(--c); background: color-mix(in srgb, var(--c) 7%, var(--panel)); }
 .attack .head b::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--c); }
 .attack.seen strong { color: var(--c); }
@@ -338,10 +338,14 @@ dialog button, .drawer button, .kind, .badge, th, time { overflow-wrap: normal; 
 .attack .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .attack strong { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .attack:not(.seen) strong { color: var(--muted); }
-.attack small { color: var(--muted); font-size: 11px; min-height: 2.8em; }
-.attack canvas { width: 100%; height: 92px; display: block; }
-.attack .foot { color: var(--muted); font-size: 11px; }
-@media (max-width: 1500px) { .attacks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 1100px) { .attacks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .attacks { grid-template-columns: minmax(0, 1fr); } }
+.attack small { color: var(--muted); font-size: 11px; }
+.attack canvas { grid-column: 2; grid-row: 1 / -1; width: 100%; height: 92px; display: block; }
+.attack .foot { color: var(--muted); font-size: 11px; align-self: end; }
+@media (max-width: 640px) { .attack { display: flex; flex-direction: column; } }
+.attack.live { border: 2px solid var(--c); border-top-width: 5px; box-shadow: 0 0 22px color-mix(in srgb, var(--c) 45%, transparent); }
+.attack.live canvas { height: 210px; }
+.attack.live .head b { font-size: 17px; }
+.attack.live strong { font-size: 34px; }
+.attack.live .foot { color: var(--c); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .attack.flash { animation: none; } }
+pre.cmd { margin: 4px 0 12px; padding: 9px 11px; background: #050b14; border: 1px solid var(--line); border-radius: 7px; font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }

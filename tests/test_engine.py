@@ -215,11 +215,30 @@ class SshTests(unittest.TestCase):
         self.assertLessEqual({"ssh.spraying", "ssh.distributed"}, kinds)
 
 
+class OwnTrafficTests(unittest.TestCase):
+    def test_replies_to_our_ports_are_not_a_scan(self):
+        ports = list(range(50000, 50040))
+        ours = [udp(ME, port, "239.255.255.250", 1900, b"M-SEARCH", T0 + i * .01, src_mac=MAC_ME) for i, port in enumerate(ports)]
+        replies = [udp(ATTACKER, 40000 + i, ME, port, b"x", T0 + 1 + i * .01) for i, port in enumerate(ports)]
+        self.assertEqual(run(new_engine(), ours + replies), set())
+        self.assertIn("scan.udp", run(new_engine(), replies))      # le stesse porte, mai usate, restano una scansione
+
+    def test_short_udp_burst_is_not_a_flood(self):
+        burst = [udp(ATTACKER, 443, ME, 9999, b"x" * 100, T0 + i * .0004) for i in range(2500)]
+        self.assertNotIn("dos.udp", run(new_engine(), burst))
+
+    def test_slow_probes_only_on_high_ports_are_a_suspicion(self):
+        for first, certainty in ((1000, "probabile"), (30000, "possibile")):
+            engine = new_engine()
+            run(engine, syn_scan(ports=list(range(first, first + 30)), gap=20))
+            self.assertEqual(next(e for e in engine.found.values() if e["kind"] == "scan.slow")["certainty"], certainty)
+
+
 class AnomalyTests(unittest.TestCase):
     def test_floods(self):
         syn = [tcp(ATTACKER, 1024 + i, ME, 80, SYN, T0 + i * .001, options=LINUX_OPTS) for i in range(800)]
         self.assertIn("dos.syn", run(new_engine(), syn))
-        flood = [udp(ATTACKER, 5000, ME, 9999, b"x" * 100, T0 + i * .0004) for i in range(2500)]
+        flood = [udp(ATTACKER, 5000, ME, 9999, b"x" * 100, T0 + i * .0004) for i in range(10000)]
         self.assertIn("dos.udp", run(new_engine(), flood))
         pings = [icmp(ATTACKER, ME, 8, ts=T0 + i * .002) for i in range(600)]
         self.assertIn("dos.icmp", run(new_engine(), pings))

@@ -213,3 +213,6 @@ finally:
     log = os.path.join(data, "netradar.log")
     print("LOG:", open(log, encoding="utf-8").read()[-1500:] if os.path.exists(log) else "")
     print("exit motore", engine.returncode)
+    time.sleep(2)
+    for folder in (profile, data):                        # restano solo le schermate
+        shutil.rmtree(folder, ignore_errors=True)

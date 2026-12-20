@@ -135,6 +135,56 @@ const PLAIN = {
   anomaly: ["si sta comportando in modo diverso dal solito. Può essere un aggiornamento o un programma nuovo.",
     ["Controlla cosa stava facendo il dispositivo a quell'ora.", "Se non trovi spiegazione, aggiornalo e fai un controllo antivirus."]],
 };
+// Comandi da usare sul computer dove gira NetRADAR, secondo il suo sistema operativo.
+function osAdvice(e) {
+  const { family, distro } = state.system;
+  const title = { windows: "Windows", macos: "macOS", linux: "Linux" + (distro ? ` (${distro})` : "") }[family];
+  const own = state.network.adapters.some(a => a.ip === e.src) || e.src === "127.0.0.1" || e.src === "::1";
+  const router = state.network.adapters.some(a => a.gateway === e.src);
+  const ip = /^[0-9a-fA-F.:]+$/.test(e.src || "") && !own && !router ? e.src : "";    // nei comandi entra solo un indirizzo vero
+  const steps = [], add = (what, ...commands) => steps.push([what, commands]);
+  const pick = (windows, linux, macos) => ({ windows, linux, macos })[family];
+  const slack = distro === "slackware", sshName = ["debian", "ubuntu", "raspbian", "linuxmint"].includes(distro) ? "ssh" : "sshd";
+
+  if (ip && ["nmap", "ssh", "dos"].includes(e.category)) {
+    const v6 = ip.includes(":");
+    if (family === "windows") add("Blocca l'indirizzo nel firewall",
+      `New-NetFirewallRule -DisplayName "NetRADAR ${ip}" -Direction Inbound -RemoteAddress ${ip} -Action Block`,
+      `# per togliere il blocco: Remove-NetFirewallRule -DisplayName "NetRADAR ${ip}"`);
+    else if (family === "linux") add("Blocca l'indirizzo nel firewall (fino al riavvio)",
+      `sudo ${v6 ? "ip6tables" : "iptables"} -I INPUT -s ${ip} -j DROP`,
+      `# per togliere il blocco: sudo ${v6 ? "ip6tables" : "iptables"} -D INPUT -s ${ip} -j DROP`);
+    else add("Blocca l'indirizzo nel firewall", `echo "block drop from ${ip} to any" | sudo tee -a /etc/pf.conf`,
+      "sudo pfctl -f /etc/pf.conf -e", "# per togliere il blocco: cancella la riga da /etc/pf.conf e ripeti il secondo comando");
+  }
+  if (e.category === "nmap" || e.category === "dos") add("Controlla quali porte sono aperte e chiudi quelle che non servono",
+    pick("Get-NetTCPConnection -State Listen | Sort-Object LocalPort", "sudo ss -tulpn", "sudo lsof -nP -iTCP -sTCP:LISTEN"));
+  if (e.category === "nmap") add("Verifica che il firewall sia acceso",
+    pick("Get-NetFirewallProfile | Select-Object Name, Enabled", "sudo iptables -L -n", "/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate"));
+  if (e.category === "dos" && e.kind === "dos.syn" && family === "linux") add("Attiva i SYN cookies", "sudo sysctl -w net.ipv4.tcp_syncookies=1");
+  if (e.category === "ssh") {
+    add("Controlla se qualcuno è riuscito a entrare", pick("Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 50",
+      slack ? "sudo grep sshd /var/log/messages | tail -50" : "sudo journalctl -t sshd -t sshd-session -n 50",
+      "log show --last 1h --predicate 'process BEGINSWITH \"sshd\"'"));
+    if (family === "windows") add("Se SSH non ti serve, spegnilo", "Stop-Service sshd; Set-Service sshd -StartupType Disabled");
+    else if (family === "macos") add("Se SSH non ti serve, spegnilo", "sudo systemsetup -setremotelogin off");
+    else add("Se SSH non ti serve, spegnilo", slack ? "sudo /etc/rc.d/rc.sshd stop && sudo chmod -x /etc/rc.d/rc.sshd" : `sudo systemctl disable --now ${sshName}`);
+  }
+  if (e.kind.startsWith("arp.")) add("Controlla quale MAC ha ora il router", pick("arp -a", "ip neigh", "arp -a"));
+  else if (e.category === "anomaly" && (own || !e.src)) {
+    add("Guarda quali programmi sono collegati a Internet",
+      pick("Get-NetTCPConnection -State Established | Select-Object RemoteAddress, RemotePort, @{n='Programma';e={(Get-Process -Id $_.OwningProcess).Name}}",
+        "sudo ss -tunp", "sudo lsof -nP -i"));
+    if (family === "windows") add("Fai un controllo antivirus", "Start-MpScan -ScanType QuickScan");
+  }
+  const where = { windows: "Apri PowerShell come amministratore e incolla:", linux: "Apri un terminale e incolla:", macos: "Apri il Terminale e incolla:" }[family];
+  const note = own ? "<p class='muted'>L'attività parte da questo computer: non c'è nessun indirizzo da bloccare.</p>"
+    : router ? "<p class='muted'>L'indirizzo è il tuo router: non bloccarlo, resteresti senza rete.</p>"
+    : e.category === "anomaly" && e.src && !e.kind.startsWith("arp.") ? "<p class='muted'>Il comportamento sospetto è di un altro dispositivo: i controlli vanno fatti su quello.</p>" : "";
+  if (!steps.length && !note) return "";
+  return `<h3>Comandi per ${esc(title)}</h3>${note}${steps.length ? `<p class="muted">${where}</p>` : ""}`
+    + steps.map(([what, commands]) => `<p>${esc(what)}</p><pre class="cmd">${esc(commands.join("\n"))}</pre>`).join("");
+}
 function plainText(e) {
   const [what, todo] = PLAIN[e.category] || PLAIN.anomaly;
   const name = ip => {
@@ -144,7 +194,7 @@ function plainText(e) {
   return `<h3>In parole semplici</h3><p><b>${esc(name(e.src))}</b> ${what}</p>
     <p>Verso: ${esc(e.dst ? name(e.dst) : "più dispositivi")}. Dalle ${clock(e.first_seen)} alle ${clock(e.last_seen)}.
     ${e.certainty === "certa" ? "Il riconoscimento è certo." : "È una stima: potrebbe essere traffico normale."}</p>
-    <h3>Cosa fare</h3><ul>${todo.map(t => `<li>${t}</li>`).join("")}</ul>`;
+    <h3>Cosa fare</h3><ul>${todo.map(t => `<li>${t}</li>`).join("")}</ul>${osAdvice(e)}`;
 }
 
 async function openEvent(id) {
@@ -283,6 +333,7 @@ async function openIp(ip, origin = null) {
       <div class="ip-cards"><article><h3>Cosa sta succedendo</h3><p>Questo indirizzo ${what}</p>
           <p class="muted">${worst.certainty === "certa" ? "Il riconoscimento è certo." : "È una stima: potrebbe essere traffico normale."}</p></article>
         <article><h3>Cosa fare</h3><ol>${todo.map(t => `<li>${t}</li>`).join("")}</ol></article></div>
+      ${osAdvice(worst)}
       <h3>Bersagli</h3><div class="ip-chips">${chips(targets, 12)}</div>
       <h3>Porte toccate (${ports.length})</h3><div class="ip-chips">${chips(ports, 48)}</div>
       <h3>Cronologia</h3>${events.slice(0, 30).map((e, i) => `<details class="${e.category === "nmap" ? "scan" : "attack"}" ${i ? "" : "open"}>
@@ -616,6 +667,7 @@ const timeLabel = ts => {
   const span = trend.ts[trend.ts.length - 1] - trend.ts[0];
   return span > 90000 ? new Date(ts * 1000).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" }) : clock(ts);
 };
+const LIVE_SECONDS = 120;
 function renderAttacks() {
   const grid = $("attackGrid");
   if (!grid.children.length) {
@@ -630,16 +682,27 @@ function renderAttacks() {
       card.onclick = () => { const a = trend.attacks[card.dataset.attack]; if (a.id) openEvent(a.id); };
     }
   }
+  // In cima chi sta ricevendo eventi, dal più recente; gli altri sotto, nell'ordine dell'elenco.
+  const latest = card => { const a = trend.attacks[card.dataset.attack]; return a.count ? a.last : 0; };
+  const order = [...grid.children].sort((a, b) => latest(b) - latest(a) || a.dataset.attack - b.dataset.attack);
+  if (order.some((card, i) => card !== grid.children[i])) {      // si sposta solo se l'ordine è cambiato
+    const focused = document.activeElement;
+    grid.append(...order);
+    if (grid.contains(focused)) focused.focus({ preventScroll: true });
+  }
   for (const card of grid.children) {
     const a = trend.attacks[card.dataset.attack];
     card.classList.toggle("seen", a.count > 0);
+    const live = a.count > 0 && Date.now() / 1000 - a.last < LIVE_SECONDS;
+    card.classList.toggle("live", live);                             // il grafico che sta rilevando è in primo piano
     if (card.lastSeen !== undefined && a.last > card.lastSeen) {      // nuova attività: il riquadro lampeggia
       card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
+      if (live && card === grid.firstElementChild) card.scrollIntoView({ block: "nearest" });
     }
     card.lastSeen = a.last;
     card.title = a.count ? "Apri l'ultimo evento: cosa è successo e cosa fare" : "Nessun evento nel periodo";
     card.querySelector("strong").textContent = a.count;
-    card.querySelector(".foot").textContent = a.last ? "ultimo " + when(a.last) : "nessuno nel periodo";
+    card.querySelector(".foot").textContent = live ? "● RILEVATO ORA · " + when(a.last) : a.last ? "ultimo " + when(a.last) : "nessuno nel periodo";
   }
   $("attackOther").textContent = trend.other ? `Altri eventi fuori da queste dieci famiglie (anomalie statistiche, pacchetti malformati): ${trend.other}.` : "";
   drawCharts();

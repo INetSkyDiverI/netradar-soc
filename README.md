@@ -58,6 +58,9 @@ La versione classica C++/Direct2D (cartella superiore) resta intatta.
 ## Novità della 3.1
 
 - **Dashboard:** un grafico per ciascuno dei 10 attacchi, ognuno col suo colore, aggiornato in tempo reale.
+- **Grafici:** uno per riga; quello che sta rilevando va in cima e si ingrandisce.
+- **Meno falsi positivi:** risposte di TV e telefoni e traffico video non contano più come scansioni o DoS.
+- **Cosa fare:** comandi pronti per Windows, Linux o macOS.
 - **Posizione:** rilevamento più accurato; a mano si può incollare un link di Google Maps.
 - **Linux:** i riquadri dei sensori non vengono più ridisegnati di continuo.
 
@@ -70,14 +73,14 @@ dispositivi, Wi-Fi e archivio. Per il Wi-Fi Windows può richiedere la posizione
 **Debian 12 / Ubuntu 22.04 o successivo**
 
 ```
-sudo apt install ./netradar-soc_3.1.1_all.deb
+sudo apt install ./netradar-soc_3.1.2_all.deb
 netradar-soc                      # senza privilegi: dispositivi e archivio, niente cattura
 sudo netradar-soc --no-browser    # con cattura: apri nel browser (da utente normale) l'indirizzo stampato
 ```
 
-**Arch Linux**: `sudo pacman -U netradar-soc-3.1.1-1-any.pkg.tar.xz`
+**Arch Linux**: `sudo pacman -U netradar-soc-3.1.2-1-any.pkg.tar.xz`
 
-**Slackware 15.0 o current**: `installpkg netradar-soc-3.1.1-noarch-1.txz` (da root). Per l'accesso in rete `chmod +x /etc/rc.d/rc.netradar-soc`.
+**Slackware 15.0 o current**: `installpkg netradar-soc-3.1.2-noarch-1.txz` (da root). Per l'accesso in rete `chmod +x /etc/rc.d/rc.netradar-soc`.
 
 Per la scansione Wi-Fi servono NetworkManager oppure `iw` (con root). Il log SSH è letto da `/var/log/auth.log`
 o da `journalctl` (root, o gruppi `adm` / `systemd-journal`).
