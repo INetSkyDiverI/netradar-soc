@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6cf4ff"/><stop offset="1" stop-color="#12e08f"/></linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#113a55"/><stop offset="1" stop-color="#030b14"/></linearGradient>
+    <linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="190" y1="72" x2="106" y2="52"><stop offset="0" stop-color="#7dffc8" stop-opacity="0.95"/><stop offset="1" stop-color="#12e08f" stop-opacity="0.05"/></linearGradient>
+  </defs>
+  <path d="M128 8 L236 46 V122 C236 186 192 228 128 250 C64 228 20 186 20 122 V46 Z" fill="url(#bg)" stroke="url(#rim)" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M128 120 L128 42 A78 78 0 0 1 195.5 81 Z" fill="url(#beam)"/>
+  <g fill="none" stroke="#3fe0c0" stroke-width="5">
+    <circle cx="128" cy="120" r="78"/><circle cx="128" cy="120" r="44" stroke-opacity="0.6"/>
+    <path d="M128 42 V198 M50 120 H206" stroke-opacity="0.35"/>
+  </g>
+  <line x1="128" y1="120" x2="195.5" y2="81" stroke="#effff8" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="128" cy="120" r="13" fill="#ffffff"/>
+  <circle cx="90" cy="150" r="25" fill="#ff2d48" fill-opacity="0.35"/>
+  <circle cx="90" cy="150" r="15" fill="#ff3d55" stroke="#ffffff" stroke-width="4"/>
+</svg>

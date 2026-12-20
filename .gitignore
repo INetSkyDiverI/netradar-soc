@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+dist/
+_backup*/
+.impeccable/
+# contiene utente e indirizzo del server di casa
+aggiorna-server.cmd

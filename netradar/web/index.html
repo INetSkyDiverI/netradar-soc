@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>NetRADAR SOC</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/icon.svg" alt=""><div><b>NetRADAR</b><span>SOC // SENTINEL</span></div></div>
+  <div id="sensorStrip" class="strip"></div>
+  <div class="riskbox" title="Rischio complessivo (euristico)">
+    <span>RISCHIO</span><div class="meter"><i id="riskBar"></i></div><b id="riskText">0</b>
+  </div>
+  <select id="profile" title="Profilo audio">
+    <option value="soc">Professional SOC</option>
+    <option value="cinematic">Cinematic</option>
+    <option value="silent">Silent Operation</option>
+  </select>
+  <button id="mute" title="Disattiva audio"><i data-icon="sound"></i></button>
+  <button id="fullscreen" title="Schermo intero"><i data-icon="fullscreen"></i></button>
+  <button id="shutdown" class="danger" title="Arresta il sistema"><i data-icon="power"></i></button>
+</header>
+
+<nav id="nav">
+  <button data-page="radar" class="on"><i data-icon="radar"></i><span>Radar</span></button>
+  <button data-page="pcs"><i data-icon="pcs"></i><span>PC collegati</span></button>
+  <button data-page="map"><i data-icon="map"></i><span>Mappa attacchi</span></button>
+  <button data-page="dashboard"><i data-icon="dashboard"></i><span>Dashboard</span></button>
+  <button data-page="events"><i data-icon="events"></i><span>Eventi</span></button>
+  <button data-page="devices"><i data-icon="devices"></i><span>Diagnosi</span></button>
+  <button data-page="problems"><i data-icon="problems"></i><span>Problemi</span></button>
+  <button data-page="wifi"><i data-icon="wifi"></i><span>Wi-Fi Discovery</span></button>
+  <button data-page="wifiFree"><i data-icon="wifiFree"></i><span>Wi-Fi Free</span></button>
+  <button data-page="settings"><i data-icon="settings"></i><span>Impostazioni</span></button>
+  <button data-page="about"><i data-icon="about"></i><span>Informazioni</span></button>
+</nav>
+
+<main>
+<section id="page-radar" class="page on">
+  <div class="scanbar">
+    <div class="seg"><button id="privateBtn" class="on">Privato</button><button id="publicBtn">Pubblico</button></div>
+    <input id="range" spellcheck="false" placeholder="192.168.1.0/24" aria-label="Intervallo da scansionare">
+    <button id="start" class="primary">▶ AVVIA</button>
+    <button id="stop">■ STOP</button>
+    <progress id="progress" max="1" value="0"></progress>
+    <span id="status" class="muted"></span>
+  </div>
+  <div class="radarwrap">
+    <div class="stage" id="stage">
+      <canvas id="radar"></canvas>
+      <div id="tooltip" class="tooltip" hidden></div>
+      <div class="legend" id="legend"></div>
+      <div class="zoomctl">
+        <button id="zoomIn" title="Ingrandisci">+</button>
+        <button id="zoomOut" title="Riduci">−</button>
+        <button id="zoomReset" title="Vista intera">◎</button>
+        <button id="arrange" title="Rimetti tutti i sistemi al posto automatico">⟲</button>
+        <button id="sweep" title="Ferma o riavvia la scansione animata">⏸</button>
+        <button id="lowPower" title="Grafica a basso consumo">ECO</button>
+      </div>
+      <div class="radarnote">Trascina i sistemi col mouse. Posizione automatica: distanza = latenza, angolo = IP (non è la posizione fisica).</div>
+    </div>
+    <aside>
+      <details open><summary>Eventi in tempo reale</summary><ul id="feed" class="feed"></ul></details>
+      <details open><summary>Bersaglio selezionato</summary><div id="selected" class="muted">Seleziona un contatto sul radar.</div></details>
+    </aside>
+  </div>
+</section>
+
+<section id="page-pcs" class="page">
+  <div class="filters"><h2>PC collegati alla rete</h2><span id="pcStatus" class="muted"></span><span class="grow"></span>
+    <label><input type="checkbox" id="pcAll"> mostra tutti i dispositivi</label>
+    <button id="pcScan" class="primary">Cerca PC sulla rete</button><button id="pcStop">■ STOP</button></div>
+  <div id="pcGrid" class="pcgrid"></div>
+  <div class="panel peers"><h3>Dispositivi collegati a questo PC</h3><p class="muted" id="devStatus">Lettura in corso…</p><div id="devGrid" class="devgrid"></div></div>
+  <div class="panel peers"><h3>Computer della rete collegati a questo PC</h3><p class="muted">Computer della rete locale con una connessione TCP aperta con questo PC.</p>
+    <div class="tablewrap"><table id="peerTable"></table></div></div>
+</section>
+
+<section id="page-map" class="page">
+  <div class="filters"><h2>Da dove arrivano gli attacchi</h2><span class="grow"></span>
+    <label>Periodo <select id="mapHours"><option value="1">ultima ora</option><option value="24" selected>24 ore</option><option value="168">7 giorni</option><option value="720">30 giorni</option></select></label>
+    <label>Tu sei in <select id="mapHome"></select></label>
+    <button id="mapLocate" class="primary" title="Rileva la posizione di questo computer con il servizio di posizione (invia le reti Wi-Fi vicine al fornitore del browser)">🎯 Rileva posizione</button>
+    <input id="mapCoords" placeholder="oppure: 41.90000, 12.50000" title="Latitudine, longitudine (per esempio copiate da Google Maps), poi Invio" size="22">
+    <button id="mapPickClear" title="Dimentica la posizione e torna al centro del paese" hidden>✕ Togli posizione</button>
+    <label><input type="checkbox" id="mapFollow" checked> segui l'attacco in corso</label></div>
+  <div class="mapstage"><canvas id="worldmap"></canvas><ul id="mapLive" class="events"></ul><div id="mapTip" class="tooltip" hidden></div>
+    <div class="zoomctl"><button id="mapFull" title="Mappa a tutto schermo (Esc per uscire)">⛶</button><button id="mapIn" title="Ingrandisci">+</button><button id="mapOut" title="Riduci">−</button><button id="mapReset" title="Mondo intero">◎</button></div></div>
+  <p id="mapSummary" class="muted"></p>
+  <h3>Scansioni e attacchi rilevati</h3>
+  <ul id="mapScans" class="events"></ul>
+  <div class="tablewrap"><table id="mapTable"></table></div>
+  <p class="muted">Il paese è quello in cui risulta registrato l'indirizzo IP: VPN, proxy e computer compromessi nascondono la vera origine.
+    Confini: Natural Earth · <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a> (CC BY 4.0, dicembre 2026).</p>
+</section>
+
+<dialog id="attacker" aria-label="Dettagli attaccante"></dialog>
+
+<section id="page-dashboard" class="page">
+  <div class="filters">
+    <label>Intervallo <select id="chartRange"><option value="3600">1 ora</option><option value="86400" selected>24 ore</option><option value="604800">7 giorni</option><option value="2592000">30 giorni</option></select></label>
+    <button id="chartTable">Tabella dati</button>
+    <span class="muted">Attacchi rilevati nell'intervallo (esclusa l'attività di questo PC)</span>
+  </div>
+  <div class="charts">
+    <figure><figcaption><span>Scansioni Nmap</span><span class="now" data-now="nmap"></span></figcaption><canvas data-chart="nmap"></canvas></figure>
+    <figure><figcaption><span>Attacchi SSH</span><span class="now" data-now="ssh"></span></figcaption><canvas data-chart="ssh"></canvas></figure>
+    <figure><figcaption><span>Anomalie</span><span class="now" data-now="anomaly"></span></figcaption><canvas data-chart="anomaly"></canvas></figure>
+    <figure><figcaption><span>DoS / DDoS</span><span class="now" data-now="dos"></span></figcaption><canvas data-chart="dos"></canvas></figure>
+  </div>
+  <div id="chartData" hidden></div>
+  <div class="panel topten"><h3>I 10 attacchi più comuni</h3><ol id="topAttacks"></ol></div>
+  <div class="two three">
+    <div class="panel"><h3>Eventi per tipo (24 ore)</h3><div id="byType" class="donutbox"></div></div>
+    <div class="panel"><h3>Eventi per gravità (24 ore)</h3><div id="bySeverity"></div></div>
+    <div class="panel"><h3>IP sospetti (24 ore)</h3><div id="suspicious"></div></div>
+  </div>
+  <div id="tiles" class="tiles"></div>
+</section>
+
+<section id="page-events" class="page">
+  <div class="filters">
+    <input id="fSearch" placeholder="Cerca IP, minaccia, prova...">
+    <select id="fCategory"><option value="">Tutte le categorie</option><option value="nmap">Scansioni Nmap</option><option value="ssh">SSH</option><option value="dos">DoS / DDoS</option><option value="anomaly">Anomalie</option><option value="wifi">Wi-Fi</option></select>
+    <select id="fSeverity"><option value="">Ogni gravità</option><option value="INFORMATION">da INFORMATION</option><option value="LOW">da LOW</option><option value="MEDIUM">da MEDIUM</option><option value="HIGH">da HIGH</option><option value="CRITICAL">solo CRITICAL</option></select>
+    <select id="fTime"><option value="0">Tutto l'archivio</option><option value="3600">Ultima ora</option><option value="86400">Ultime 24 ore</option><option value="604800">Ultimi 7 giorni</option></select>
+    <label><input type="checkbox" id="fFalse"> mostra falsi positivi</label>
+    <span class="grow"></span>
+    <button data-export="events:csv">CSV</button><button data-export="events:json">JSON</button><button data-export="report:html">Report HTML</button>
+    <label class="filebtn">Analizza PCAP<input type="file" id="pcap" accept=".pcap,.pcapng,.cap" hidden></label>
+  </div>
+  <div class="tablewrap"><table id="eventTable"></table></div>
+</section>
+
+<section id="page-devices" class="page">
+  <div class="filters"><h2>Diagnosi dei dispositivi</h2><span class="grow"></span>
+    <button data-export="hosts:csv">CSV</button><button data-export="hosts:json">JSON</button><button data-export="report:html">Report HTML</button></div>
+  <div class="tablewrap"><table id="hostTable"></table></div>
+</section>
+
+<section id="page-problems" class="page">
+  <div class="filters"><h2>Problemi e avvisi</h2></div>
+  <div id="problemList" class="cards"></div>
+</section>
+
+<section id="page-wifi" class="page"></section>
+<section id="page-wifiFree" class="page"></section>
+
+<section id="page-settings" class="page">
+  <div class="two">
+    <div>
+    <div class="panel"><h3>Avvisi (finestre e suoni)</h3>
+      <p class="muted">Cambiano solo quanto vieni disturbato: attacchi, scansioni e intrusioni continuano a essere rilevati, mostrati sul radar e salvati negli Eventi.</p>
+      <label class="row">Avvisami da <select id="alertLevel"><option value="MEDIUM">gravità media</option><option value="HIGH">gravità alta</option><option value="CRITICAL">solo critici</option><option value="NONE">mai (nessun avviso)</option></select></label>
+      <label class="row">Stesso allarme dalla stessa sorgente <select id="alertPause"><option value="0">avvisa ogni volta</option><option value="5">una volta ogni 5 minuti</option><option value="15">una volta ogni 15 minuti</option><option value="60">una volta ogni ora</option><option value="1440">una volta al giorno</option></select></label>
+      <p class="muted">Avvisa per (i critici avvisano comunque):</p>
+      <label class="row">Scansioni di porte e rete <input type="checkbox" data-alert="nmap"></label>
+      <label class="row">Tentativi di accesso SSH <input type="checkbox" data-alert="ssh"></label>
+      <label class="row">Attacchi DoS <input type="checkbox" data-alert="dos"></label>
+      <label class="row">Anomalie e comportamenti sospetti <input type="checkbox" data-alert="anomaly"></label>
+      <label class="row">Nuove reti Wi-Fi aperte <input type="checkbox" data-alert="wifi"></label>
+    </div>
+    <div class="panel"><h3>Audio</h3>
+      <label class="row">Volume generale <input type="range" data-vol="master" min="0" max="1" step="0.05"></label>
+      <label class="row">Radar <input type="range" data-vol="radar" min="0" max="1" step="0.05"></label>
+      <label class="row">Allarmi <input type="range" data-vol="alarm" min="0" max="1" step="0.05"></label>
+      <label class="row">Interfaccia <input type="range" data-vol="ui" min="0" max="1" step="0.05"></label>
+      <label class="row">Pausa minima fra allarmi uguali (s) <input type="number" id="cooldown" min="0" max="600"></label>
+      <label><input type="checkbox" id="soundExtras"> Effetti extra (radar, nuovi dispositivi, clic e pannelli)</label>
+      <table id="soundTable"></table>
+    </div>
+    </div>
+    <div>
+      <div class="panel"><h3>Sensori</h3><div id="sensorList"></div></div>
+      <div class="panel"><h3>Archivio e Wi-Fi</h3>
+        <label class="row">Conservazione eventi (giorni) <input type="number" id="retention" min="1" max="3650"></label>
+        <label class="row">Scansione Wi-Fi automatica (s, 0 = mai) <input type="number" id="wifiInterval" min="0" max="3600"></label>
+      </div>
+      <div class="panel"><h3>Regole di rilevamento</h3>
+        <p class="muted">Ogni salvataggio crea una versione ripristinabile.</p>
+        <div id="ruleForm" class="rules"></div>
+        <label class="row">Sorgenti fidate (IP separati da spazio) <input id="trusted"></label>
+        <div class="filters"><button id="saveRules" class="primary">Salva regole</button><select id="ruleVersions"></select><button id="rollback">Ripristina</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="page-about" class="page">
+  <div class="panel about">
+    <h2>NetRADAR SOC <span id="version"></span></h2>
+    <p><b>Realizzato da Armando Grossi · 2026</b></p>
+    <p>Piattaforma <b>difensiva</b> di monitoraggio della rete locale. Analizza in modo passivo il traffico visibile da questo computer, scopre i dispositivi quando lo chiedi e inventaria le reti Wi-Fi senza mai collegarsi.</p>
+    <h3>Che cosa è certo e che cosa no</h3>
+    <ul>
+      <li><b>certa</b>: la prova è diretta (es. flag TCP anomali, autenticazioni fallite nel log).</li>
+      <li><b>probabile</b>: il comportamento è tipico ma esistono spiegazioni alternative.</li>
+      <li><b>possibile</b>: indizio statistico o euristico da verificare.</li>
+      <li>Il rischio (0-100) è un punteggio euristico, non una probabilità calibrata.</li>
+    </ul>
+    <h3>Limiti</h3>
+    <ul>
+      <li>Su una rete con switch o Wi-Fi si vede il traffico di questo computer più broadcast e multicast. Per sorvegliare gli altri dispositivi serve una porta mirror o un TAP.</li>
+      <li>Il contenuto cifrato (SSH, TLS) non è leggibile e non viene intercettato.</li>
+      <li>SYN scan e Connect scan su porte tutte chiuse, ACK e Window scan sono indistinguibili sulla rete.</li>
+      <li>Il segnale Wi-Fi non indica in modo affidabile distanza o direzione di un access point.</li>
+    </ul>
+    <p class="muted">Usalo solo su reti che ti appartengono o per le quali hai un'autorizzazione.</p>
+  </div>
+</section>
+</main>
+
+<div id="drawer" class="drawer" hidden></div>
+<dialog id="msg" aria-label="Messaggio"></dialog>
+<dialog id="ask" aria-label="Conferma"></dialog>
+<dialog id="locate" aria-label="Posizione"></dialog>
+<div id="boot">
+  <div class="splash">
+    <img src="/splash.png" alt="Net Radar SOC - Intelligent Threat Detection">
+    <i class="sweeper"></i>
+    <i class="alarm" style="left:64.89%;top:36.88%;animation-delay:1.6s"></i>
+    <i class="alarm" style="left:44.02%;top:58.66%;animation-delay:2.2s"></i>
+    <i class="alarm" style="left:66.63%;top:56.54%;animation-delay:2.8s"></i>
+    <i class="node" style="left:49.16%;top:25.93%;animation-delay:0.3s"></i>
+    <i class="node" style="left:41.45%;top:35.71%;animation-delay:0.53s"></i>
+    <i class="node" style="left:53.29%;top:34.64%;animation-delay:0.76s"></i>
+    <i class="node" style="left:44.74%;top:41.23%;animation-delay:0.99s"></i>
+    <i class="node" style="left:68.30%;top:43.57%;animation-delay:1.22s"></i>
+    <i class="node" style="left:47.67%;top:52.50%;animation-delay:1.45s"></i>
+    <i class="node" style="left:59.45%;top:51.12%;animation-delay:1.68s"></i>
+    <i class="node" style="left:40.37%;top:57.70%;animation-delay:1.91s"></i>
+    <i class="node" style="left:63.10%;top:64.72%;animation-delay:2.14s"></i>
+    <i class="node" style="left:51.91%;top:66.74%;animation-delay:2.37s"></i>
+    <p class="credit">Realizzato da <b>Armando Grossi</b><span>2026</span></p>
+    <div class="load"><i></i></div>
+    <p id="bootText">Inizializzazione sensori...</p>
+  </div>
+  <span class="skiphint">Clic o un tasto per saltare</span>
+</div>
+
+<script src="/audio.js"></script>
+<script src="/icons.js"></script>
+<script src="/radar.js"></script>
+<script src="/mapview.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
