@@ -6,6 +6,8 @@ history.replaceState(null, "", location.pathname);
 const $ = id => document.getElementById(id);
 // I dati arrivano dalla rete (nomi host, SSID, banner): sempre testo, mai HTML.
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// Riscrive un blocco solo se è cambiato: rifarlo ogni secondo lo fa sfarfallare (si vede soprattutto su Linux).
+const setHTML = (el, html) => { if (el.lastHTML !== html) { el.lastHTML = html; el.innerHTML = html; } };
 const when = ts => ts ? new Date(ts * 1000).toLocaleString("it-IT") : "-";
 const clock = ts => ts ? new Date(ts * 1000).toLocaleTimeString("it-IT") : "-";
 const SEVERITY_TEXT = { NORMAL: "Nessuna anomalia", INFORMATION: "Attività da conoscere, nessuna azione richiesta", LOW: "Indizio debole, da tenere d'occhio",
@@ -397,46 +399,94 @@ function locateView(state, icon, title, body, buttons) {
   if (!box.open) box.showModal();
 }
 const closeButton = label => `<button data-locate="close">${label}</button>`;
+const distanceText = meters => meters < 1000 ? Math.round(meters) + " m" : Math.round(meters / 1000) + " km";
+let watching = null, best = null;
+const stopWatching = () => { if (watching !== null) navigator.geolocation.clearWatch(watching); watching = null; };
+const osHelp = () => /Windows/.test(navigator.userAgent) ? "Consenti l'accesso nel browser e in Windows (Impostazioni → Privacy → Posizione)."
+  : /Mac/.test(navigator.userAgent) ? "Consenti l'accesso nel browser e in Impostazioni di Sistema → Privacy → Localizzazione."
+  : "Consenti l'accesso nel browser. Su Linux molti browser non hanno un servizio di posizione preciso.";
+const MANUAL_HELP = "Puoi anche scrivere le coordinate, o incollare un link di Google Maps, nel campo accanto al pulsante.";
+const COARSE = 5000;                       // oltre, è una stima dalla connessione: non si salva da sola
+// Ascolta per qualche secondo e tiene la lettura più precisa: la prima è spesso la peggiore.
 function locate() {
   const ticket = ++locating;
+  stopWatching(); best = null;
   locateView("searching", "📡", "Rilevamento in corso",
     "<p>Cerco la posizione di questo computer con le reti Wi-Fi vicine. Se compare la richiesta, scegli <b>Consenti</b>.</p>", closeButton("Annulla"));
-  navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+  let lastError = null;
+  const finish = async () => {
     if (ticket !== locating) return;
-    const { latitude, longitude, accuracy } = coords;
-    await setHome(longitude, latitude, accuracy);
+    stopWatching(); clearTimeout(timer);
+    if (!best) return locateFailed(lastError);
+    if (best.accuracy > COARSE) return locateResult(false);
+    await setHome(best.longitude, best.latitude, best.accuracy);
+    if (ticket === locating) { locateResult(true); Sound.play("confirm"); }
+  };
+  const timer = setTimeout(finish, 20000);
+  watching = navigator.geolocation.watchPosition(({ coords }) => {
     if (ticket !== locating) return;
-    const meters = Math.round(accuracy), rough = meters > 1000;
-    const quality = meters <= 100 ? "Ottima" : rough ? "Approssimativa" : "Buona";
-    const distance = meters < 1000 ? meters + " m" : Math.round(meters / 1000) + " km";
-    locateView(rough ? "rough" : "found", "📍", "Posizione trovata",
-      `<p class="coords">${latitude.toFixed(5)}, ${longitude.toFixed(5)}</p>
-       <dl><div><dt>Precisione</dt><dd>±${distance}</dd></div><div><dt>Qualità</dt><dd>${quality}</dd></div>
-         <div><dt>Paese</dt><dd>${esc(worldMap.byCode.get(worldMap.home)?.n || "-")}</dd></div></dl>
-       ${rough ? "<p>Per migliorarla accendi il Wi-Fi e la posizione di Windows, poi riprova.</p>" : ""}`,
-      `<button data-locate="retry">Riprova</button><button class="primary" data-locate="close">Va bene</button>`);
-    Sound.play("confirm");
+    if (!best || coords.accuracy < best.accuracy) best = coords;
+    if (best.accuracy <= 50) return finish();
+    locateView("searching", "📡", "Sto affinando la posizione",
+      `<p class="coords">${best.latitude.toFixed(5)}, ${best.longitude.toFixed(5)}</p><p>Precisione attuale: ±${distanceText(best.accuracy)}</p>`,
+      closeButton("Annulla") + `<button class="primary" data-locate="use">Usa questa</button>`);
   }, error => {
-    if (ticket !== locating) return;
-    locateView("failed", "⚠", error.code === 1 ? "Posizione non consentita" : "Posizione non disponibile",
-      `<p>${error.code === 1 ? "Consenti l'accesso nel browser e nelle impostazioni di Windows (Privacy → Posizione)." : "Controlla che Wi-Fi e posizione di Windows siano accesi."}
-         Oppure chiudi e scrivi le coordinate nel campo accanto al pulsante.</p>`,
-      `<button data-locate="retry">Riprova</button><button class="primary" data-locate="close">Chiudi</button>`);
+    lastError = error;
+    if (error.code === 1 || !best) finish();
   }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  locate.finish = finish;
+}
+function locateResult(saved) {
+  const { latitude, longitude, accuracy } = best;
+  const quality = accuracy <= 100 ? "Ottima" : accuracy <= 1000 ? "Buona" : accuracy <= COARSE ? "Approssimativa" : "Troppo vaga";
+  const country = saved ? `<div><dt>Paese</dt><dd>${esc(worldMap.byCode.get(worldMap.home)?.n || "-")}</dd></div>` : "";
+  locateView(accuracy > 1000 ? "rough" : "found", "📍", saved ? "Posizione trovata" : "Posizione troppo vaga",
+    `<p class="coords">${latitude.toFixed(5)}, ${longitude.toFixed(5)}</p>
+     <dl><div><dt>Precisione</dt><dd>±${distanceText(accuracy)}</dd></div><div><dt>Qualità</dt><dd>${quality}</dd></div>${country}</dl>
+     ${saved ? (accuracy > 100 ? `<p>Se il punto non è giusto, correggilo a mano. ${MANUAL_HELP}</p>` : "")
+       : `<p>È solo una stima dalla connessione Internet e può sbagliare di molti chilometri, quindi non l'ho salvata. ${MANUAL_HELP}</p>`}`,
+    `<button data-locate="retry">Riprova</button>` + (saved ? `<button class="primary" data-locate="close">Va bene</button>`
+      : `<button data-locate="save">Usala comunque</button><button class="primary" data-locate="close">Chiudi</button>`));
+}
+function locateFailed(error) {
+  const denied = error?.code === 1;
+  locateView("failed", "⚠", denied ? "Posizione non consentita" : "Posizione non disponibile",
+    `<p>${denied ? osHelp() : "Controlla che il Wi-Fi e la posizione del computer siano accesi. " + osHelp()}</p><p>${MANUAL_HELP}</p>`,
+    `<button data-locate="retry">Riprova</button><button class="primary" data-locate="close">Chiudi</button>`);
+}
+// Coordinate da testo libero: "41.9, 12.5", "41,9 12,5", gradi-primi-secondi o un link di Google Maps.
+function parseCoords(text) {
+  const value = text.trim();
+  const pair = (lat, lon) => Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? [lat, lon] : null;
+  let m = value.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/)                       // il segnaposto del link
+    || value.match(/[?&](?:q|ll|query|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)(-?\d+(?:\.\d+)?)/i)
+    || value.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)                                // altrimenti il centro della mappa
+    || value.match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/);
+  if (m) return pair(Number(m[1]), Number(m[2]));
+  m = value.match(/^(-?\d+,\d+)\s*[; ]\s*(-?\d+,\d+)$/);                                // virgola decimale
+  if (m) return pair(Number(m[1].replace(",", ".")), Number(m[2].replace(",", ".")));
+  const dms = [...value.matchAll(/(\d+)\s*°\s*(\d+)\s*['′]\s*([\d.]+)\s*(?:"|″|'')\s*([NSEWO])/gi)];
+  if (dms.length === 2 && /[NS]/i.test(dms[0][4]) && /[EWO]/i.test(dms[1][4])) {
+    const [lat, lon] = dms.map(p => (Number(p[1]) + p[2] / 60 + p[3] / 3600) * (/[SWO]/i.test(p[4]) ? -1 : 1));
+    return pair(lat, lon);
+  }
+  return null;
 }
 $("mapLocate").onclick = locate;
 $("locate").addEventListener("click", e => {
   const action = e.target.closest("[data-locate]")?.dataset.locate;
   if (action === "retry") locate();
   else if (action === "close") $("locate").close();
+  else if (action === "use") locate.finish();
+  else if (action === "save") setHome(best.longitude, best.latitude, best.accuracy).then(() => $("locate").close()).catch(fail);
 });
-$("locate").addEventListener("close", () => { locating++; });
+$("locate").addEventListener("close", () => { locating++; stopWatching(); });
 $("mapCoords").onkeydown = e => {
   if (e.key !== "Enter") return;
-  const m = $("mapCoords").value.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/);
-  if (!m || Math.abs(m[1]) > 90 || Math.abs(m[2]) > 180) { toast("Scrivi latitudine e longitudine, per esempio 41.90000, 12.50000", "LOW"); return; }
+  const point = parseCoords($("mapCoords").value);
+  if (!point) { toast("Scrivi latitudine e longitudine, per esempio 41.90000, 12.50000, oppure incolla un link di Google Maps.", "LOW"); return; }
   $("mapCoords").value = "";
-  setHome(Number(m[2]), Number(m[1])).catch(fail);
+  setHome(point[1], point[0]).catch(fail);
 };
 
 let devAt = 0, devKey = "", devBusy = false;
@@ -502,7 +552,7 @@ async function renderWifi(name) {
 }
 
 /* ---------------------------------------------------------------- dashboard e grafici */
-let series = [];
+let trend = { ts: [], attacks: [], other: 0 };
 async function renderDashboard() {
   const s = state.summary, t = state.stats, risk = state.risk.score;
   const active = state.sensors.filter(x => x.state === "attivo").length;
@@ -528,10 +578,7 @@ async function renderDashboard() {
   const top = Math.max(1, ...Object.values(s.by_severity));
   $("bySeverity").innerHTML = SEVERITY_ORDER.slice().reverse().map(v => `<div class="bar sev-${v}" title="${SEVERITY_TEXT[v]}">${badge(v)}<div><i style="width:${(s.by_severity[v] || 0) / top * 100}%"></i></div><span>${s.by_severity[v] || 0}</span></div>`).join("");
   $("suspicious").innerHTML = s.suspicious_ips.map(ip => `<button data-search="${esc(ip)}">${esc(ip)}</button> `).join("") || "<span class='muted'>Nessuno.</span>";
-  const trend = await api("/api/attacktrend?range=" + $("chartRange").value);
-  series = trend.points;
-  drawCharts();
-  renderTopAttacks(trend.kinds);
+  await refreshAttacks();
 }
 
 // colori categorici fissi (passi per fondo scuro): ogni tipo mantiene sempre il suo
@@ -549,73 +596,90 @@ function drawDonut(summary) {
     <ul>${parts.map(p => `<li><i style="background:${p.color}"></i>${p.name}<b>${p.n}</b><span>${total ? Math.round(p.n / total * 100) : 0}%</span></li>`).join("")}</ul>`;
 }
 
-const CHARTS = { nmap: [["nmap", "#3987e5", "scansioni"]], ssh: [["ssh", "#199e70", "attacchi SSH"]],
-  anomaly: [["anomaly", "#c98500", "anomalie"]], dos: [["dos", "#9085e9", "attacchi DoS"]] };
-
-// I dieci attacchi più comuni tra quelli che il motore sa riconoscere: [nome, spiegazione, tipi di evento].
-const TOP_ATTACKS = [
-  ["Scansione delle porte", "Si cercano servizi aperti (SYN, Connect, FIN, Xmas, UDP…)",
-    ["syn", "connect", "tcp", "ack", "fin", "null", "xmas", "maimon", "udp", "sctp_init", "sctp_cookie", "ipproto", "slow", "distributed", "decoy", "fragment"].map(k => "scan." + k)],
-  ["Ricognizione della rete", "Si mappano host, sistemi operativi e versioni", ["arp", "ping", "discovery", "version", "os", "nse"].map(k => "scan." + k)],
-  ["SSH brute force", "Tante password provate su un accesso remoto", ["attempts", "distributed", "intermittent", "nonstandard", "bruteforce", "success_after_failures"].map(k => "ssh." + k)],
-  ["Password spraying", "Poche password provate su molti utenti", ["ssh.spraying"]],
-  ["DoS / DDoS (flood)", "Valanga di pacchetti per bloccare un servizio", ["dos.syn", "dos.udp", "dos.icmp"]],
-  ["ARP spoofing (man-in-the-middle)", "Un dispositivo si finge il router per intercettare", ["arp.spoof", "arp.change", "ip.spoof"]],
-  ["DNS tunneling", "Dati o comandi nascosti nelle richieste DNS", ["dns.tunnel", "dns.nxdomain"]],
-  ["Malware che contatta il server (C2)", "Connessioni regolari verso chi controlla l'infezione", ["c2.beacon", "dest.unusual"]],
-  ["Movimento laterale", "Dopo un accesso, si passa agli altri computer", ["lateral"]],
-  ["Esfiltrazione di dati", "Grandi quantità di dati che escono dalla rete", ["exfil"]],
-];
-function renderTopAttacks(kinds) {
-  const rows = TOP_ATTACKS.map(([name, about, keys]) => {
-    const found = keys.map(k => kinds[k]).filter(Boolean);
-    return { name, about, count: found.reduce((n, k) => n + k.count, 0), last: Math.max(0, ...found.map(k => k.last)) };
-  }).sort((a, b) => b.count - a.count);                  // prima quelli visti di più
-  const top = Math.max(1, rows[0].count);
-  $("topAttacks").innerHTML = rows.map(r => `<li class="${r.count ? "seen" : ""}"><div><b>${r.name}</b><small>${r.about}</small></div>
-    <div class="track"><i style="width:${r.count / top * 100}%"></i></div><span><b>${r.count}</b><small>${r.last ? "ultimo " + when(r.last) : "nessuno"}</small></span></li>`).join("");
+// Dieci grafici piccoli, uno per attacco: stesso colore e stesso asse del tempo, scala propria indicata in ogni riquadro.
+// I riquadri si creano una volta sola, così il passaggio del mouse e la tastiera non li perdono a ogni aggiornamento.
+const CHART_COLOR = "#3987e5";
+let refreshing = false;
+async function refreshAttacks() {
+  if (refreshing) return;                  // mai due richieste insieme: la più vecchia sovrascriverebbe la nuova
+  refreshing = true;
+  try {
+    const range = $("chartRange").value, data = await api("/api/attacktrend?range=" + range);
+    if (range !== $("chartRange").value) return;
+    trend = data;
+    renderAttacks();
+    $("attackLive").textContent = "● aggiornato alle " + clock(Date.now() / 1000);
+  } finally { refreshing = false; }
 }
-
-function drawCharts(hoverRatio = null, hovered = null) {
-  for (const canvas of document.querySelectorAll("canvas[data-chart]")) {
-    const lines = CHARTS[canvas.dataset.chart], box = canvas.getBoundingClientRect(), ratio = devicePixelRatio || 1;
-    canvas.width = box.width * ratio; canvas.height = box.height * ratio;
-    const c = canvas.getContext("2d"); c.scale(ratio, ratio);
-    const left = 46, right = 8, top = 8, bottom = 18, w = box.width - left - right, h = box.height - top - bottom;
-    c.font = "11px Segoe UI"; c.fillStyle = "#7f97ab";
-    if (series.length < 2) continue;
-    const now = document.querySelector(`[data-now="${canvas.dataset.chart}"]`);
-    now.innerHTML = lines.map(([key, color]) => `<b style="color:${color}">${series.reduce((n, p) => n + p[key], 0)}</b>`).join(" ");
-    const max = Math.max(1, Math.ceil(Math.max(...series.flatMap(p => lines.map(l => p[l[0]]))) / 2)) * 2;   // numeri interi sull'asse
-    const t0 = series[0].ts, span = series[series.length - 1].ts - t0 || 1;
-    const x = p => left + (p.ts - t0) / span * w, y = v => top + h - v / max * h;
-    c.strokeStyle = "#1b2f45"; c.textAlign = "right";
-    for (const f of [0, .5, 1]) { c.beginPath(); c.moveTo(left, y(max * f)); c.lineTo(left + w, y(max * f)); c.stroke(); c.fillText(human(max * f), left - 6, y(max * f) + 3); }
-    c.textAlign = "left"; const tick = ts => series[series.length - 1].ts - series[0].ts > 90000 ? new Date(ts * 1000).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" }) : clock(ts);
-    c.fillText(tick(series[0].ts), left, box.height - 4);
-    c.textAlign = "right"; c.fillText(tick(series[series.length - 1].ts), left + w, box.height - 4);
-    for (const [key, color] of lines) {
-      const fill = c.createLinearGradient(0, top, 0, top + h);          // area sfumata sotto la linea
-      fill.addColorStop(0, color + "66"); fill.addColorStop(1, color + "00");
-      c.fillStyle = fill; c.beginPath(); c.moveTo(left, top + h);
-      for (const p of series) c.lineTo(x(p), y(p[key]));
-      c.lineTo(x(series[series.length - 1]), top + h); c.fill();
-      c.strokeStyle = color; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
-      series.forEach((p, i) => i ? c.lineTo(x(p), y(p[key])) : c.moveTo(x(p), y(p[key])));
-      c.stroke();
-    }
-    if (hovered === canvas && hoverRatio !== null) {
-      const wanted = t0 + Math.max(0, Math.min(1, (hoverRatio * box.width - left) / w)) * span;
-      const p = series.reduce((a, b) => Math.abs(b.ts - wanted) < Math.abs(a.ts - wanted) ? b : a);
-      c.strokeStyle = "#7f97ab"; c.lineWidth = 1; c.beginPath(); c.moveTo(x(p), top); c.lineTo(x(p), top + h); c.stroke();
-      for (const [key, color] of lines) { c.fillStyle = color; c.beginPath(); c.arc(x(p), y(p[key]), 4, 0, Math.PI * 2); c.fill(); }
-      const text = tick(p.ts) + " " + clock(p.ts) + "  " + lines.map(l => `${l[2]}: ${human(p[l[0]])}`).join("  ");
-      c.textAlign = "left"; const width = c.measureText(text).width + 12, bx = Math.min(x(p) + 8, box.width - width);
-      c.fillStyle = "#081220"; c.fillRect(bx, top, width, 18); c.fillStyle = "#e4f1f7"; c.fillText(text, bx + 6, top + 13);
+const timeLabel = ts => {
+  const span = trend.ts[trend.ts.length - 1] - trend.ts[0];
+  return span > 90000 ? new Date(ts * 1000).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" }) : clock(ts);
+};
+function renderAttacks() {
+  const grid = $("attackGrid");
+  if (!grid.children.length) {
+    grid.innerHTML = trend.attacks.map((a, i) => `<button type="button" class="attack" data-attack="${i}">
+      <span class="head"><b>${esc(a.name)}</b><strong></strong></span><small>${esc(a.about)}</small>
+      <canvas></canvas><span class="foot"></span></button>`).join("");
+    for (const card of grid.children) {
+      const canvas = card.querySelector("canvas");
+      canvas.onpointermove = e => { card.hover = e.offsetX / canvas.clientWidth; drawAttack(card); };
+      canvas.onpointerleave = () => { card.hover = null; drawAttack(card); };
+      card.onclick = () => { const a = trend.attacks[card.dataset.attack]; if (a.id) openEvent(a.id); };
     }
   }
-  if (!$("chartData").hidden) $("chartData").innerHTML = "<div class='tablewrap'><table><tr><th>Fino a</th><th>Scansioni Nmap</th><th>SSH</th><th>Anomalie</th><th>DoS</th></tr>"
-    + series.slice().reverse().map(p => `<tr><td>${when(p.ts)}</td><td>${p.nmap}</td><td>${p.ssh}</td><td>${p.anomaly}</td><td>${p.dos}</td></tr>`).join("") + "</table></div>";
+  for (const card of grid.children) {
+    const a = trend.attacks[card.dataset.attack];
+    card.classList.toggle("seen", a.count > 0);
+    if (card.lastSeen !== undefined && a.last > card.lastSeen) {      // nuova attività: il riquadro lampeggia
+      card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
+    }
+    card.lastSeen = a.last;
+    card.title = a.count ? "Apri l'ultimo evento: cosa è successo e cosa fare" : "Nessun evento nel periodo";
+    card.querySelector("strong").textContent = a.count;
+    card.querySelector(".foot").textContent = a.last ? "ultimo " + when(a.last) : "nessuno nel periodo";
+  }
+  $("attackOther").textContent = trend.other ? `Altri eventi fuori da queste dieci famiglie (anomalie statistiche, pacchetti malformati): ${trend.other}.` : "";
+  drawCharts();
+}
+function drawAttack(card) {
+  const canvas = card.querySelector("canvas"), values = trend.attacks[card.dataset.attack].series, box = canvas.getBoundingClientRect();
+  if (!box.width || values.length < 2) return;
+  const ratio = devicePixelRatio || 1;
+  canvas.width = box.width * ratio; canvas.height = box.height * ratio;
+  const c = canvas.getContext("2d"); c.scale(ratio, ratio);
+  const left = 24, right = 6, top = 8, bottom = 16, w = box.width - left - right, h = box.height - top - bottom;
+  const max = Math.max(1, Math.ceil(Math.max(...values) / 2)) * 2;      // numeri interi sull'asse
+  const x = i => left + i / (values.length - 1) * w, y = v => top + h - v / max * h;
+  c.font = "11px Segoe UI"; c.fillStyle = "#7f97ab"; c.strokeStyle = "#1b2f45"; c.textAlign = "right";
+  for (const v of [0, max]) { c.beginPath(); c.moveTo(left, y(v)); c.lineTo(left + w, y(v)); c.stroke(); c.fillText(human(v), left - 5, y(v) + 4); }
+  c.textAlign = "left"; c.fillText(timeLabel(trend.ts[0]), left, box.height - 3);
+  c.textAlign = "right"; c.fillText(timeLabel(trend.ts[trend.ts.length - 1]), left + w, box.height - 3);
+  const fill = c.createLinearGradient(0, top, 0, top + h);
+  fill.addColorStop(0, CHART_COLOR + "66"); fill.addColorStop(1, CHART_COLOR + "00");
+  c.fillStyle = fill; c.beginPath(); c.moveTo(left, top + h);
+  values.forEach((v, i) => c.lineTo(x(i), y(v)));
+  c.lineTo(left + w, top + h); c.fill();
+  c.strokeStyle = CHART_COLOR; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
+  values.forEach((v, i) => i ? c.lineTo(x(i), y(v)) : c.moveTo(x(i), y(v)));
+  c.stroke();
+  if (card.hover != null) {
+    const i = Math.max(0, Math.min(values.length - 1, Math.round((card.hover * box.width - left) / w * (values.length - 1))));
+    c.strokeStyle = "#7f97ab"; c.lineWidth = 1; c.beginPath(); c.moveTo(x(i), top); c.lineTo(x(i), top + h); c.stroke();
+    c.fillStyle = CHART_COLOR; c.beginPath(); c.arc(x(i), y(values[i]), 4, 0, Math.PI * 2); c.fill();
+    const text = `${timeLabel(trend.ts[i])}: ${values[i]}`;
+    c.textAlign = "left"; const width = c.measureText(text).width + 12, bx = Math.max(0, Math.min(x(i) + 8, box.width - width));
+    c.fillStyle = "#081220"; c.fillRect(bx, top, width, 18); c.fillStyle = "#e4f1f7"; c.fillText(text, bx + 6, top + 13);
+  }
+}
+function drawCharts() {
+  for (const card of $("attackGrid").children) drawAttack(card);
+  const table = $("chartData");
+  if (table.hidden) return;
+  const scroll = table.querySelector(".tablewrap"), left = scroll?.scrollLeft, up = scroll?.scrollTop;
+  table.innerHTML = "<div class='tablewrap'><table><tr><th>Fino a</th>" + trend.attacks.map(a => `<th>${esc(a.name)}</th>`).join("") + "</tr>"
+    + trend.ts.map((ts, i) => `<tr><td>${when(ts)}</td>${trend.attacks.map(a => `<td>${a.series[i]}</td>`).join("")}</tr>`).reverse().join("") + "</table></div>";
+  if (scroll) { table.firstChild.scrollLeft = left; table.firstChild.scrollTop = up; }
 }
 
 /* ---------------------------------------------------------------- impostazioni */
@@ -653,8 +717,8 @@ async function renderSettings() {
 
 function renderSensors() {
   const l = state.learning;
-  $("sensorList").innerHTML = state.sensors.map(s => `<div class="row"><span class="chip ${s.state}"><i></i>${esc(s.name)}</span><span class="muted">${esc(s.state)} ${s.received ? "· " + human(s.received) : ""} ${s.error ? "· " + esc(s.error) : ""}</span></div>`).join("")
-    + `<p class="muted">Apprendimento: ${l.active ? `in corso (${l.elapsed_min}/${l.target_min} min)` : "completato"} · campioni ML ${l.samples} · modello ${l.ml_ready ? "pronto" : "non ancora pronto"}</p>`;
+  setHTML($("sensorList"), state.sensors.map(s => `<div class="row"><span class="chip ${s.state}"><i></i>${esc(s.name)}</span><span class="muted">${esc(s.state)} ${s.received ? "· " + human(s.received) : ""} ${s.error ? "· " + esc(s.error) : ""}</span></div>`).join("")
+    + `<p class="muted">Apprendimento: ${l.active ? `in corso (${l.elapsed_min}/${l.target_min} min)` : "completato"} · campioni ML ${l.samples} · modello ${l.ml_ready ? "pronto" : "non ancora pronto"}</p>`);
 }
 
 async function saveSettings(changes) {
@@ -718,13 +782,14 @@ async function poll() {
     $("riskBar").style.background = SEVERITY_COLOR[state.risk.level];
     $("riskText").textContent = state.risk.score;
     $("riskText").style.color = SEVERITY_COLOR[state.risk.level];
-    $("sensorStrip").innerHTML = state.sensors.map(s => `<span class="chip ${s.state}" title="${esc(s.error)}"><i></i>${esc(s.name)}</span>`).join("")
-      + (state.learning.active ? "<span class='chip'>apprendimento baseline</span>" : "");
+    setHTML($("sensorStrip"), state.sensors.map(s => `<span class="chip ${s.state}" title="${esc(s.error)}"><i></i>${esc(s.name)}</span>`).join("")
+      + (state.learning.active ? "<span class='chip'>apprendimento baseline</span>" : ""));
     if (!first) handleNotifications(fresh);
     first = false;
     tick++;
     if (page !== "events" && page !== "settings" && (page !== "dashboard" || tick % 5 === 1)) renderPage();
     else if (page === "events" && tick % 4 === 0) renderPage();
+    else if (page === "dashboard") refreshAttacks().catch(fail);
     else if (page === "settings") renderSensors();
   } catch (error) {
     if (++offline === 3) { radar.active = false; toast("Collegamento con il motore perso.", "CRITICAL"); Sound.play("error"); }
@@ -875,10 +940,6 @@ for (const id of ["fSearch", "fCategory", "fSeverity", "fTime", "fFalse"]) $(id)
 document.addEventListener("change", e => { if (e.target.dataset.wf) { wifiFilter[page][e.target.dataset.wf] = e.target.value; e.target.blur(); renderWifi(page).catch(fail); } });
 $("chartRange").onchange = () => renderDashboard().catch(fail);
 $("chartTable").onclick = () => { $("chartData").hidden = !$("chartData").hidden; drawCharts(); };
-for (const canvas of document.querySelectorAll("canvas[data-chart]")) {
-  canvas.onpointermove = e => drawCharts(e.offsetX / canvas.clientWidth, canvas);
-  canvas.onpointerleave = () => drawCharts();
-}
 $("pcap").onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;

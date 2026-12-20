@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/cover-en.jpg" alt="NetRADAR SOC: real-time network monitoring" width="100%"></p>
 
-<h1 align="center">NetRADAR SOC 3.0</h1>
+<h1 align="center">NetRADAR SOC 3.1</h1>
 
 <p align="center"><b>See who is on your network, spot scans and intrusions, know what to do.</b></p>
 
@@ -55,6 +55,12 @@ Wi-Fi inventory. Use it only on networks you own or are authorised to monitor.
 Python (standard library only) + local web interface. The same code runs on Windows, Linux and macOS (the latter not yet tested on a Mac).
 The interface, the command-line messages and the Windows installer are in Italian.
 
+## New in 3.1
+
+- **Dashboard:** one live chart for each of the 10 attacks.
+- **Location:** more accurate detection; you can also paste a Google Maps link.
+- **Linux:** sensor badges are no longer redrawn every second.
+
 ## Getting started
 
 **Windows** — run the installer, or `python -m netradar` from the source.
@@ -64,14 +70,14 @@ still work. Windows may require location services for Wi-Fi scanning.
 **Debian 12 / Ubuntu 22.04 or later**
 
 ```
-sudo apt install ./netradar-soc_3.0.0_all.deb
+sudo apt install ./netradar-soc_3.1.0_all.deb
 netradar-soc                      # unprivileged: devices and archive, no capture
 sudo netradar-soc --no-browser    # with capture: open the printed address in your browser (as a normal user)
 ```
 
-**Arch Linux**: `sudo pacman -U netradar-soc-3.0.0-1-any.pkg.tar.xz`
+**Arch Linux**: `sudo pacman -U netradar-soc-3.1.0-1-any.pkg.tar.xz`
 
-**Slackware 15.0 or current**: `installpkg netradar-soc-3.0.0-noarch-1.txz` (as root). For network access, `chmod +x /etc/rc.d/rc.netradar-soc`.
+**Slackware 15.0 or current**: `installpkg netradar-soc-3.1.0-noarch-1.txz` (as root). For network access, `chmod +x /etc/rc.d/rc.netradar-soc`.
 
 **macOS 11 or later** (not yet tested on a Mac): install Python 3.9+, unzip the package and drag the app into
 Applications. The app is unsigned, so allow it on first launch. For packet capture, open `Avvia con cattura.command`.
@@ -161,7 +167,7 @@ python build.py exe                      # Windows executable (needs PyInstaller
 ## Alerts, dashboard and radar
 
 - **Alerts** (Settings): choose the severity you are alerted from, how often the same alarm repeats and which categories to mute. This only affects pop-ups and sounds; detection is unchanged.
-- **Dashboard**: trends of Nmap scans, SSH attacks, anomalies and DoS (1 hour to 30 days) and a ranking of the 10 most common attacks.
+- **Dashboard**: one live chart for each of the 10 recognised attacks (10 minutes to 30 days); click a card to open the latest event and its countermeasures.
 - **Attack map**: country of Internet sources from a local database. "Detect position" uses the system location service only when you press it (the browser sends nearby Wi-Fi networks to its provider); you can type coordinates instead.
 - **Radar**: drag systems with the mouse and their position is remembered. Sources of scans, SSH attacks, DoS or anomalies flash red.
 

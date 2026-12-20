@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/copertina.jpg" alt="NetRADAR SOC: monitoraggio di rete in tempo reale" width="100%"></p>
 
-<h1 align="center">NetRADAR SOC 3.0</h1>
+<h1 align="center">NetRADAR SOC 3.1</h1>
 
 <p align="center"><b>Vede chi è sulla tua rete, riconosce scansioni e intrusioni, ti dice cosa fare.</b></p>
 
@@ -55,6 +55,12 @@ radar dei dispositivi, inventario Wi-Fi. Usala solo su reti tue o per le quali s
 Python (solo libreria standard) + interfaccia web locale. Lo stesso codice gira su Windows, Linux e macOS (quest'ultimo non ancora provato su un Mac).
 La versione classica C++/Direct2D (cartella superiore) resta intatta.
 
+## Novità della 3.1
+
+- **Dashboard:** un grafico per ciascuno dei 10 attacchi, aggiornato in tempo reale.
+- **Posizione:** rilevamento più accurato; a mano si può incollare un link di Google Maps.
+- **Linux:** i riquadri dei sensori non vengono più ridisegnati di continuo.
+
 ## Avvio
 
 **Windows** — collegamento *NetRADAR SOC* sul desktop, oppure `python -m netradar`.
@@ -64,14 +70,14 @@ dispositivi, Wi-Fi e archivio. Per il Wi-Fi Windows può richiedere la posizione
 **Debian 12 / Ubuntu 22.04 o successivo**
 
 ```
-sudo apt install ./netradar-soc_3.0.0_all.deb
+sudo apt install ./netradar-soc_3.1.0_all.deb
 netradar-soc                      # senza privilegi: dispositivi e archivio, niente cattura
 sudo netradar-soc --no-browser    # con cattura: apri nel browser (da utente normale) l'indirizzo stampato
 ```
 
-**Arch Linux**: `sudo pacman -U netradar-soc-3.0.0-1-any.pkg.tar.xz`
+**Arch Linux**: `sudo pacman -U netradar-soc-3.1.0-1-any.pkg.tar.xz`
 
-**Slackware 15.0 o current**: `installpkg netradar-soc-3.0.0-noarch-1.txz` (da root). Per l'accesso in rete `chmod +x /etc/rc.d/rc.netradar-soc`.
+**Slackware 15.0 o current**: `installpkg netradar-soc-3.1.0-noarch-1.txz` (da root). Per l'accesso in rete `chmod +x /etc/rc.d/rc.netradar-soc`.
 
 Per la scansione Wi-Fi servono NetworkManager oppure `iw` (con root). Il log SSH è letto da `/var/log/auth.log`
 o da `journalctl` (root, o gruppi `adm` / `systemd-journal`).
@@ -172,7 +178,7 @@ In **Impostazioni → Avvisi** si sceglie da quale gravità avvisare, ogni quant
 
 ## Dashboard
 
-Andamento di scansioni Nmap, attacchi SSH, anomalie e DoS (1 ora - 30 giorni) e classifica dei 10 attacchi più comuni tra quelli che il motore riconosce. Non contano le attività informative di questo PC e i falsi positivi.
+Un grafico per ciascuno dei 10 attacchi riconosciuti, aggiornato in tempo reale (da 10 minuti a 30 giorni): cliccando un riquadro si apre l'ultimo evento con le contromisure. Non contano le attività informative di questo PC e i falsi positivi.
 
 ## Radar
 

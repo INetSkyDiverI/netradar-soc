@@ -29,7 +29,10 @@ header { grid-area: head; display: flex; align-items: center; gap: 14px; padding
 .brand b { display: block; font-size: 16px; letter-spacing: .1em; } .brand span { color: var(--green); font-size: 11px; letter-spacing: .3em; }
 .strip { flex: 1; display: flex; gap: 8px; overflow: hidden; white-space: nowrap; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 20px; font-size: 11px; color: var(--muted); }
-.chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.chip i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.chip { flex: none; line-height: 16px; white-space: nowrap; }
+#sensorList .row { flex-wrap: nowrap; }
+#sensorList .row > .muted { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chip.attivo i { background: var(--green); box-shadow: 0 0 7px var(--green); }
 .chip.errore i { background: var(--red); }
 .riskbox { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
@@ -86,9 +89,6 @@ summary { cursor: pointer; color: var(--blue); text-transform: uppercase; font-s
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 13px; }
 .tile span { color: var(--muted); font-size: 11px; } .tile b { display: block; font-size: 24px; font-weight: 600; }
-.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-figure { margin: 0; } figcaption { color: var(--muted); margin-bottom: 4px; }
-figure canvas { width: 100%; height: 160px; display: block; }
 .key i { display: inline-block; width: 10px; height: 3px; margin: 0 4px 0 10px; vertical-align: middle; }
 .key .s1 { background: #2a93d5; } .key .s2 { background: #d97a2b; }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; align-items: start; }
@@ -147,7 +147,7 @@ td.mono { font-family: Consolas, monospace; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); filter: blur(5px); } }
 @keyframes load { from { width: 0; } }
 
-@media (max-width: 1100px) { .radarwrap, .charts, .two, .rules { grid-template-columns: minmax(0, 1fr); } .radarwrap { grid-auto-rows: minmax(420px, 1fr); overflow: auto; } .strip { display: none; } }
+@media (max-width: 1100px) { .radarwrap, .two, .rules { grid-template-columns: minmax(0, 1fr); } .radarwrap { grid-auto-rows: minmax(420px, 1fr); overflow: auto; } .strip { display: none; } }
 body.low *, body.low *::before { animation: none !important; transition: none !important; box-shadow: none !important; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
@@ -179,8 +179,6 @@ body.low *, body.low *::before { animation: none !important; transition: none !i
 .kpi b small { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 4px; }
 .kpi .gauge { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
 .kpi .gauge u { display: block; height: 100%; background: var(--c); }
-figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.now b { font-size: 20px; font-weight: 600; margin-left: 10px; font-variant-numeric: tabular-nums; }
 .key .s1 { background: #199e70 !important; } .key .s2 { background: #d95926 !important; }
 .two.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .donutbox { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -330,10 +328,18 @@ dialog button, .drawer button, .kind, .badge, th, time { overflow-wrap: normal; 
 .events .kind { min-width: max-content; }
 .ip-title h2.long { font-size: 20px; }
 
-.topten { margin-top: 10px; } .topten ol { list-style: decimal inside; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.topten li { display: grid; grid-template-columns: 24px minmax(0, 1fr) 90px 128px; gap: 10px; align-items: center; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; counter-increment: top; list-style: none; }
-.topten ol { counter-reset: top; } .topten li::before { content: counter(top); color: var(--muted); font-weight: 700; }
-.topten li.seen { border-color: #fb923c80; background: #fb923c0d; }
-.topten small { display: block; color: var(--muted); font-size: 11px; } .topten span { text-align: right; } .topten span b { font-size: 18px; }
-.topten .track { height: 8px; border-radius: 4px; background: var(--panel2); overflow: hidden; } .topten .track i { display: block; height: 100%; background: #fb923c; }
-@media (max-width: 1400px) { .topten ol { grid-template-columns: minmax(0, 1fr); } }
+.attacks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.attack { display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: left; padding: 11px 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.attack.seen { border-color: #fb923c80; }
+.attack.flash { animation: attack-flash 1.6s ease-out; }
+@keyframes attack-flash { from { background: #fb923c55; border-color: #fb923c; } }
+.attack .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.attack strong { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.attack:not(.seen) strong { color: var(--muted); }
+.attack small { color: var(--muted); font-size: 11px; min-height: 2.8em; }
+.attack canvas { width: 100%; height: 92px; display: block; }
+.attack .foot { color: var(--muted); font-size: 11px; }
+@media (max-width: 1500px) { .attacks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .attacks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .attacks { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .attack.flash { animation: none; } }

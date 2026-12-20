@@ -125,3 +125,21 @@ def validate_rules(candidate: dict) -> dict:
             raise ValueError(f"Valore non valido per {key}")
         rules[key] = number if isinstance(default, float) else max(1, int(number))
     return rules
+
+# I dieci attacchi mostrati nella dashboard: (nome, spiegazione, tipi di evento che vi rientrano).
+TOP_ATTACKS = [
+    ("Scansione delle porte", "SYN, Connect, FIN, NULL, Xmas, UDP, SCTP, anche lente e distribuite.",
+     tuple("scan." + k for k in ("syn", "connect", "tcp", "ack", "fin", "null", "xmas", "maimon", "udp", "sctp_init",
+                                 "sctp_cookie", "ipproto", "slow", "distributed", "decoy", "fragment"))),
+    ("Ricognizione della rete", "Ping, ARP, rilevamento di sistema operativo e versioni, script Nmap.",
+     ("scan.arp", "scan.ping", "scan.discovery", "scan.version", "scan.os", "scan.nse")),
+    ("SSH brute force", "Molte password provate su un accesso remoto, anche da più sorgenti.",
+     ("ssh.attempts", "ssh.distributed", "ssh.intermittent", "ssh.nonstandard", "ssh.bruteforce", "ssh.success_after_failures")),
+    ("Password spraying", "Poche password provate su molti utenti.", ("ssh.spraying",)),
+    ("DoS e DDoS", "Flood SYN, UDP e ICMP.", ("dos.syn", "dos.udp", "dos.icmp")),
+    ("ARP e IP spoofing", "Chi si finge il router o un altro dispositivo per intercettare.", ("arp.spoof", "arp.change", "ip.spoof")),
+    ("DNS tunneling", "Dati o comandi nascosti nelle richieste DNS.", ("dns.tunnel", "dns.nxdomain")),
+    ("Server di comando", "Connessioni periodiche tipiche di un malware.", ("c2.beacon", "dest.unusual")),
+    ("Movimento laterale", "Il passaggio da un computer agli altri.", ("lateral",)),
+    ("Furto di dati", "Grandi volumi in uscita dalla rete.", ("exfil",)),
+]

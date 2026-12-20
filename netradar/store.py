@@ -11,6 +11,8 @@ import time
 
 from . import catalog
 
+from .catalog import TOP_ATTACKS
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events(
   id TEXT PRIMARY KEY, kind TEXT, name TEXT, category TEXT, src TEXT, dst TEXT, sport INT, dport INT, proto TEXT,
@@ -178,19 +180,26 @@ class Store:
         return out
 
     def attack_trend(self, since: float, now: float, buckets: int = 24) -> dict:
-        """Andamento per categoria e conteggio per tipo. Escluse le attivita' informative (quelle di questo PC)."""
+        """Andamento di ciascuno dei dieci attacchi: in ogni intervallo, quanti erano in corso.
+        Escluse le attivita' informative (quelle di questo PC)."""
         step = max(1.0, (now - since) / buckets)
-        points = [{"ts": since + (i + 1) * step, "nmap": 0, "ssh": 0, "anomaly": 0, "dos": 0} for i in range(buckets)]
-        kinds: dict = {}
-        for row in self._query("SELECT kind, category, severity, last_seen FROM events WHERE last_seen>? AND last_seen<=? "
+        attacks = [{"name": name, "about": about, "count": 0, "last": 0, "id": "", "series": [0] * buckets}
+                   for name, about, _ in TOP_ATTACKS]
+        group = {kind: attacks[i] for i, (_, _, kinds) in enumerate(TOP_ATTACKS) for kind in kinds}
+        other = 0
+        for row in self._query("SELECT id, kind, first_seen, last_seen FROM events WHERE last_seen>? AND first_seen<=? "
                                "AND false_positive=0 AND source='live' AND severity NOT IN ('NORMAL','INFORMATION') "
                                "ORDER BY last_seen", (since, now)):
-            if row["category"] not in points[0]:
+            attack = group.get(row["kind"])
+            if attack is None:
+                other += 1
                 continue
-            points[min(buckets - 1, int((row["last_seen"] - since) / step))][row["category"]] += 1
-            kind = kinds.setdefault(row["kind"], {"count": 0, "last": 0})
-            kind["count"], kind["last"] = kind["count"] + 1, row["last_seen"]
-        return {"points": points, "kinds": kinds}
+            first = max(0, int(((row["first_seen"] or row["last_seen"]) - since) // step))
+            last = min(buckets - 1, int((row["last_seen"] - since) // step))
+            for i in range(min(first, last), last + 1):
+                attack["series"][i] += 1
+            attack["count"], attack["last"], attack["id"] = attack["count"] + 1, row["last_seen"], row["id"]
+        return {"ts": [since + (i + 1) * step for i in range(buckets)], "attacks": attacks, "other": other}
 
     # ------------------------------------------------------------- host, wifi, statistiche
 

@@ -107,21 +107,31 @@ class AlertSettingsTests(unittest.TestCase):
 
 
 class AttackTrendTests(unittest.TestCase):
-    def test_buckets_and_kinds(self):
+    def test_ten_series(self):
         with tempfile.TemporaryDirectory() as folder:
             archive = store.Store(os.path.join(folder, "t.db"))
             try:
-                rows = [("scan.syn", "nmap", "MEDIUM", 10, 0), ("scan.syn", "nmap", "MEDIUM", 95, 0), ("dos.syn", "dos", "HIGH", 95, 0),
-                        ("scan.syn", "nmap", "INFORMATION", 50, 0), ("ssh.spraying", "ssh", "HIGH", 50, 1)]
-                for number, (kind, category, severity, seen, false) in enumerate(rows):
-                    archive._execute("INSERT INTO events(id, kind, category, severity, last_seen, false_positive, source) VALUES(?,?,?,?,?,?,'live')",
-                                     (str(number), kind, category, severity, seen, false))
+                rows = [("scan.syn", "MEDIUM", 10, 10, 0), ("scan.syn", "MEDIUM", 30, 95, 0), ("dos.syn", "HIGH", 95, 95, 0),
+                        ("scan.syn", "INFORMATION", 50, 50, 0), ("ssh.spraying", "HIGH", 50, 50, 1), ("malformed", "LOW", 50, 50, 0)]
+                for number, (kind, severity, first, last, false) in enumerate(rows):
+                    archive._execute("INSERT INTO events(id, kind, severity, first_seen, last_seen, false_positive, source) "
+                                     "VALUES(?,?,?,?,?,?,'live')", (str(number), kind, severity, first, last, false))
                 trend = archive.attack_trend(0, 100, 4)
-                self.assertEqual([p["nmap"] for p in trend["points"]], [1, 0, 0, 1])
-                self.assertEqual(trend["points"][3]["dos"], 1)
-                self.assertEqual({k: v["count"] for k, v in trend["kinds"].items()}, {"scan.syn": 2, "dos.syn": 1})
+                found = {a["name"]: a for a in trend["attacks"]}
+                self.assertEqual(len(found), 10)
+                self.assertEqual(found["Scansione delle porte"]["series"], [1, 1, 1, 1])     # la seconda dura a lungo
+                self.assertEqual(found["Scansione delle porte"]["count"], 2)
+                self.assertEqual(found["Scansione delle porte"]["id"], "1")
+                self.assertEqual(found["DoS e DDoS"]["series"], [0, 0, 0, 1])
+                self.assertEqual(found["Password spraying"]["count"], 0)                     # falso positivo
+                self.assertEqual(trend["other"], 1)
             finally:
                 archive.close()
+
+    def test_every_listed_kind_exists(self):
+        kinds = [kind for _, _, group in catalog.TOP_ATTACKS for kind in group]
+        self.assertEqual(len(kinds), len(set(kinds)))
+        self.assertLessEqual(set(kinds), set(catalog.CATALOG))
 
 
 class RemoteAccessTests(unittest.TestCase):

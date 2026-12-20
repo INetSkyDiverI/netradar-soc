@@ -85,7 +85,7 @@
     <label>Periodo <select id="mapHours"><option value="1">ultima ora</option><option value="24" selected>24 ore</option><option value="168">7 giorni</option><option value="720">30 giorni</option></select></label>
     <label>Tu sei in <select id="mapHome"></select></label>
     <button id="mapLocate" class="primary" title="Rileva la posizione di questo computer con il servizio di posizione (invia le reti Wi-Fi vicine al fornitore del browser)">🎯 Rileva posizione</button>
-    <input id="mapCoords" placeholder="oppure: 41.90000, 12.50000" title="Latitudine, longitudine (per esempio copiate da Google Maps), poi Invio" size="22">
+    <input id="mapCoords" placeholder="oppure: 41.90000, 12.50000" title="Latitudine e longitudine, oppure un link di Google Maps, poi Invio" size="22">
     <button id="mapPickClear" title="Dimentica la posizione e torna al centro del paese" hidden>✕ Togli posizione</button>
     <label><input type="checkbox" id="mapFollow" checked> segui l'attacco in corso</label></div>
   <div class="mapstage"><canvas id="worldmap"></canvas><ul id="mapLive" class="events"></ul><div id="mapTip" class="tooltip" hidden></div>
@@ -102,18 +102,14 @@
 
 <section id="page-dashboard" class="page">
   <div class="filters">
-    <label>Intervallo <select id="chartRange"><option value="3600">1 ora</option><option value="86400" selected>24 ore</option><option value="604800">7 giorni</option><option value="2592000">30 giorni</option></select></label>
+    <label>Intervallo <select id="chartRange"><option value="600">In diretta (10 minuti)</option><option value="3600">1 ora</option><option value="86400" selected>24 ore</option><option value="604800">7 giorni</option><option value="2592000">30 giorni</option></select></label>
     <button id="chartTable">Tabella dati</button>
-    <span class="muted">Attacchi rilevati nell'intervallo (esclusa l'attività di questo PC)</span>
+    <span class="muted">Attacchi in corso nell'intervallo (esclusa l'attività di questo PC)</span>
+    <span class="muted" id="attackLive"></span>
   </div>
-  <div class="charts">
-    <figure><figcaption><span>Scansioni Nmap</span><span class="now" data-now="nmap"></span></figcaption><canvas data-chart="nmap"></canvas></figure>
-    <figure><figcaption><span>Attacchi SSH</span><span class="now" data-now="ssh"></span></figcaption><canvas data-chart="ssh"></canvas></figure>
-    <figure><figcaption><span>Anomalie</span><span class="now" data-now="anomaly"></span></figcaption><canvas data-chart="anomaly"></canvas></figure>
-    <figure><figcaption><span>DoS / DDoS</span><span class="now" data-now="dos"></span></figcaption><canvas data-chart="dos"></canvas></figure>
-  </div>
+  <div class="attacks" id="attackGrid"></div>
+  <p class="muted" id="attackOther"></p>
   <div id="chartData" hidden></div>
-  <div class="panel topten"><h3>I 10 attacchi più comuni</h3><ol id="topAttacks"></ol></div>
   <div class="two three">
     <div class="panel"><h3>Eventi per tipo (24 ore)</h3><div id="byType" class="donutbox"></div></div>
     <div class="panel"><h3>Eventi per gravità (24 ore)</h3><div id="bySeverity"></div></div>

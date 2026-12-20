@@ -119,9 +119,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/stats":
             self._json(app.store.stats(time.time() - min(7 * 86400, max(60, float(query.get("range", 3600))))))
         elif path == "/api/attacktrend":
-            span = min(30 * 86400, max(3600, int(float(query.get("range", 86400)))))
-            now = time.time()
-            self._json(app.store.attack_trend(now - span, now, {3600: 12, 86400: 24, 604800: 28}.get(span, 30)))
+            span = min(30 * 86400, max(600, int(float(query.get("range", 86400)))))
+            buckets = {600: 30, 3600: 12, 86400: 24, 604800: 28}.get(span, 30)
+            end = (time.time() // (span / buckets) + 1) * (span / buckets)
+            self._json(app.store.attack_trend(end - span, end, buckets))
         elif path == "/api/rules":
             self._json({"rules": app.engine.rules, "versions": app.store.rule_versions()})
         elif path == "/api/export":
