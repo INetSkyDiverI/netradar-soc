@@ -17,8 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 from . import macos
 
 MAX_HOSTS = 1024
-PORTS = (21, 22, 23, 53, 80, 135, 139, 443, 445, 515, 548, 554, 631, 1883, 3389, 5000, 5555, 7000, 8008, 8009,
-         8080, 8443, 9100, 32400, 62078)
+PORTS = (21, 22, 23, 53, 80, 135, 139, 443, 445, 515, 548, 554, 631, 1400, 1883, 3389, 5000, 5555, 6668, 7000, 8000,
+         8008, 8009, 8060, 8080, 8081, 8443, 9100, 9999, 32400, 49152, 55443, 62078)
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 VENDORS = {
@@ -235,26 +235,163 @@ def _dns_name(data: bytes, offset: int):
     raise ValueError("nome DNS non valido")
 
 
-def mdns_name(ip: str) -> str:
+def _mdns_query(ip: str, qname: str, timeout: float = 0.5):
+    """Domanda mDNS unicast: ([nomi PTR], [dizionari TXT]) presi da tutte le sezioni della risposta."""
     query = b"\0\0\0\0\0\x01\0\0\0\0\0\0"
-    for label in ipaddress.ip_address(ip).reverse_pointer.split("."):
+    for label in qname.split("."):
         query += bytes([len(label)]) + label.encode()
-    reply = _udp(ip, 5353, query + b"\0\0\x0c\0\x01")
+    reply = _udp(ip, 5353, query + b"\0\0\x0c\0\x01", timeout)
+    pointers: list[str] = []
+    texts: list[dict] = []
     try:
-        questions, answers = struct.unpack_from("!HH", reply, 4)
+        questions, answers, authority, extra = struct.unpack_from("!4H", reply, 4)
         offset = 12
         for _ in range(questions):
             offset = _dns_name(reply, offset)[1] + 4
-        for _ in range(answers):
+        for _ in range(answers + authority + extra):
             offset = _dns_name(reply, offset)[1]
             kind, length = struct.unpack_from("!H6xH", reply, offset)
             offset += 10
             if kind == 12:
-                return _dns_name(reply, offset)[0]
+                pointers.append(_dns_name(reply, offset)[0])
+            elif kind == 16:
+                fields, end = {}, offset
+                while end < offset + length:
+                    size = reply[end]
+                    key, _, value = reply[end + 1:end + 1 + size].decode("utf-8", "replace").partition("=")
+                    fields[key.lower()] = value
+                    end += 1 + size
+                texts.append(fields)
             offset += length
     except (struct.error, IndexError, ValueError):
         pass
+    return pointers, texts
+
+
+def mdns_name(ip: str) -> str:
+    found = _mdns_query(ip, ipaddress.ip_address(ip).reverse_pointer, 0.4)[0]
+    return found[0] if found else ""
+
+
+def mdns_services(ip: str) -> list[str]:
+    """Tipi di servizio annunciati dal dispositivo, es. ['_googlecast._tcp', '_airplay._tcp']."""
+    return sorted({name.removesuffix(".local") for name in _mdns_query(ip, "_services._dns-sd._udp.local")[0]})
+
+
+def cast_txt(ip: str):
+    """(nome, modello) annunciati via mDNS da un dispositivo Google Cast (campi TXT fn e md)."""
+    clean = lambda value: "".join(c for c in value if c.isprintable())[:48].strip()
+    for fields in _mdns_query(ip, "_googlecast._tcp.local")[1]:
+        if fields.get("fn") or fields.get("md"):
+            return clean(fields.get("fn", "")), clean(fields.get("md", ""))
+    return "", ""
+
+
+def _http_get(ip: str, port: int, path: str = "/", timeout: float = 0.8, limit: int = 8192):
+    """(intestazioni, corpo) di una GET semplice; stringhe vuote se la porta non risponde."""
+    data = b""
+    try:
+        with socket.create_connection((ip, port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(f"GET {path} HTTP/1.0\r\nHost: {ip}\r\nUser-Agent: NetRADAR\r\nConnection: close\r\n\r\n".encode())
+            while len(data) < limit:
+                try:
+                    chunk = sock.recv(2048)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                data += chunk
+    except OSError:
+        return "", ""
+    head, _, body = data.partition(b"\r\n\r\n")
+    return head.decode("latin-1", "replace"), body.decode("utf-8", "replace")
+
+
+def cast_info(ip: str):
+    """(nome, modello) di un dispositivo Google Cast dalla sua pagina di configurazione."""
+    import json
+    _, body = _http_get(ip, 8008, "/setup/eureka_info?options=detail")
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return "", ""
+    detail = data.get("detail") if isinstance(data.get("detail"), dict) else {}
+    clean = lambda value: "".join(c for c in str(value or "") if c.isprintable())[:48].strip()
+    return clean(data.get("name")), clean(detail.get("model_name") or data.get("model_name"))
+
+
+def ssdp_info(ip: str):
+    """(testo identificativo, nome amichevole) UPnP: intestazione SERVER, produttore, modello."""
+    reply = _udp(ip, 1900, b'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n', 0.6)
+    if not reply:
+        return "", ""
+    friendly = ""
+    text = reply.decode("latin-1", "replace")
+    parts = [m.group(1).strip() for m in re.finditer(r"^(?:SERVER|ST):\s*(.+)$", text, re.I | re.M)]
+    location = re.search(r"^LOCATION:\s*http://([\d.]+):(\d+)(/\S*)", text, re.I | re.M)
+    if location and location.group(1) == ip:            # si segue solo l'indirizzo che ha risposto
+        _, xml = _http_get(ip, int(location.group(2)), location.group(3), 0.8, 16384)
+        for tag in ("friendlyName", "manufacturer", "modelName", "deviceType"):
+            found = re.search(rf"<{tag}>([^<]{{1,80}})</{tag}>", xml)
+            if found:
+                parts.append(found.group(1).strip())
+                if tag == "friendlyName":
+                    friendly = found.group(1).strip()
+    return " | ".join(parts)[:300], friendly
+
+
+def web_banner(ip: str, ports: set) -> str:
+    """Intestazione Server e titolo della pagina web del dispositivo."""
+    for port in (80, 8080, 8008, 8000, 8081):
+        if port in ports:
+            head, body = _http_get(ip, port)
+            server = re.search(r"^Server:\s*(.+)$", head, re.I | re.M)
+            title = re.search(r"<title[^>]*>([^<]{1,80})", body, re.I)
+            text = " ".join(part.group(1).strip() for part in (server, title) if part)
+            if text:
+                return text
     return ""
+
+
+def generic_name(name: str) -> bool:
+    """Nomi assegnati dal router (Host-002.homenet...), che non dicono cosa sia il dispositivo."""
+    return bool(re.match(r"(?i)(host|dhcp|client|unknown|android)-?\d+(\.|$)", name)) or "homenet" in name.lower()
+
+
+def fingerprint(host: dict):
+    """Sonde attive (Cast, UPnP, mDNS, web) per i dispositivi che il solo MAC e le porte non spiegano."""
+    ip, ports = host["ip"], set(host["ports"])
+    info = []
+    upnp, friendly = ssdp_info(ip)
+    services = mdns_services(ip)
+    cast_name, model = ("", "")
+    if ports & {8008, 8009} or "_googlecast._tcp" in services:
+        cast_name, model = cast_txt(ip)
+        if not (cast_name or model):
+            cast_name, model = cast_info(ip)
+    banner = web_banner(ip, ports)
+    info += [text for text in (upnp, banner) if text]
+    host["model"] = model or host.get("model", "")
+    host["services"] = services
+    host["info"] = " | ".join(info)
+    if not host["name"] or generic_name(host["name"]):
+        better = "".join(c for c in (cast_name or friendly) if c.isprintable())[:64]
+        host["name"] = better or host["name"]
+
+
+# Parole trovate nelle risposte UPnP, mDNS, Cast e web: (espressione, tipo, punti, motivo).
+INFO_RULES = (
+    (r"chromecast|googlecast|androidtvremote|webos|tizen|bravia|\broku\b|fire ?tv|mediarenderer|smart ?tv|apple ?tv|\bdial\b", "Web TV", 110, "servizio TV"),
+    (r"google home|home mini|nest|sonos|\becho\b|alexa|_hap\.|homekit|shelly|tasmota|tuya|philips hue|hue bridge|_spotify-connect|esphome", "IoT", 100, "servizio smart home"),
+    (r"printer|_ipp\.|_ipps\.|_printer\.|_pdl-datastream|laserjet|officejet|deskjet|_scanner\.", "Stampante", 110, "servizio di stampa"),
+    (r"camera|ipcam|onvif|hikvision|dahua|reolink|_rtsp\.", "Telecamera", 100, "servizio telecamera"),
+    (r"internetgatewaydevice|\brouter\b|gateway|fritz|openwrt|routeros|mikrotik|dd-wrt", "Router", 80, "servizio router"),
+    (r"windows|microsoft", "Windows", 70, "risposta Windows"),
+    (r"_apple-mobdev2|_companion-link|_airdrop|iphone|ipad|macbook|_sleep-proxy", "Apple", 100, "servizio Apple"),
+    (r"android", "Android", 70, "risposta Android"),
+    (r"synology|qnap|\bnas\b|_afpovertcp|openssh|ubuntu|debian|linux|raspberry|_workstation\.|_ssh\.", "Linux/Unix", 60, "servizio Linux"),
+)
 
 
 def classify(host: dict) -> str:
@@ -314,11 +451,23 @@ def classify(host: dict) -> str:
             add("Router", 40, "TTL 255")
     for wanted, kind, points, why in (({3389}, "Windows", 90, "RDP"), ({135}, "Windows", 55, "RPC"), ({445}, "Windows", 35, "SMB"),
                                       ({62078}, "Apple", 120, "porta sync iOS"), ({7000}, "Apple", 35, "AirPlay"),
-                                      ({8008, 8009}, "Web TV", 120, "porte Cast"), ({9100}, "Stampante", 100, "stampa RAW"),
+                                      ({9100}, "Stampante", 100, "stampa RAW"),
                                       ({631}, "Stampante", 55, "IPP"), ({554}, "Telecamera", 75, "RTSP"), ({5555}, "Android", 70, "ADB"),
-                                      ({1883}, "IoT", 45, "MQTT"), ({53, 80}, "Router", 45, "DNS e web admin"), ({22}, "Linux/Unix", 30, "SSH")):
+                                      ({1883}, "IoT", 45, "MQTT"), ({1400}, "IoT", 100, "porta Sonos"),
+                                      ({8060}, "Web TV", 110, "controllo Roku"), ({6668}, "IoT", 90, "porta Tuya"),
+                                      ({55443}, "IoT", 80, "porta Yeelight"), ({9999}, "IoT", 60, "porta Kasa"), ({53, 80}, "Router", 45, "DNS e web admin"), ({22}, "Linux/Unix", 30, "SSH")):
         if wanted <= ports:
             add(kind, points, why)
+    info = " ".join([host.get("model", ""), host.get("info", ""), " ".join(host.get("services", []))]).lower()
+    speaker = re.search(r"google home|home mini|home max|nest (mini|audio|hub)|speaker", info)
+    if ports & {8008, 8009} and not speaker:
+        add("Web TV", 120, "porta Cast")
+    for pattern, kind, points, why in INFO_RULES:
+        found = re.search(pattern, info)
+        if found:
+            add(kind, points, f"{why}: {found.group(0).strip('_ ')}")
+    if speaker:
+        add("IoT", 130, "altoparlante o display smart")
     if is_random_mac(host["mac"]) and not host["gateway"] and ttl <= 64 and not ports:
         add("Smartphone", 60, "MAC privato senza servizi")
     if host["gateway"] and (has("iphone", "androidap", "hotspot") or host["ip"].startswith(("172.20.10.", "192.168.43.", "192.168.137."))):
@@ -329,6 +478,9 @@ def classify(host: dict) -> str:
     kind, score = max(scores.items(), key=lambda kv: kv[1], default=("Sconosciuto", 0))
     host["type"] = kind if score >= 36 else "Sconosciuto"
     host["confidence"] = min(score, 99)
+    if host["type"] == "Sconosciuto" and host["mac"] and not vendor:
+        label = "MAC senza servizi" if is_random_mac(host["mac"]) else f"produttore non in elenco (OUI {host['mac'][:8]})"
+        evidence.append(label)
     host["evidence"] = ", ".join(evidence) or "segnali deboli"
     return host["type"]
 
@@ -363,6 +515,9 @@ def probe(ip: str, adapters: list[dict]):
     host["name"] = "" if host["name"] == ip else "".join(c for c in host["name"] if c.isprintable())[:64]
     host["vendor"] = vendor_for(host["mac"])
     classify(host)
+    if not me and address.is_private and (host["type"] == "Sconosciuto" or host["confidence"] < 90 or not host["name"] or generic_name(host["name"])):
+        fingerprint(host)                               # ricontrollo attivo solo per i casi dubbi
+        classify(host)
     return host
 
 

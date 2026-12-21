@@ -895,9 +895,8 @@ function boot() {
   radar.pinned = { ...state.settings.positions };
   applyHeader();
   $("version").textContent = state.version;
+  $("bootVersion").textContent = state.version;      // sempre la versione del programma in esecuzione
   Sound.play("intro");
-  setTimeout(() => { $("bootText").textContent = "Sistema operativo."; }, Math.max(0, 6200 - performance.now()));
-  introTimer = setTimeout(endIntro, Math.max(1500, 7600 - performance.now()));
 }
 
 let introTimer = 0;
@@ -909,6 +908,23 @@ function endIntro() {
   Sound.play("boot_done");
 }
 $("boot").addEventListener("click", endIntro);
+
+// Barra di avvio: segue le fasi, ma si ferma al 90% finche' il motore non ha risposto; solo allora arriva al 100%.
+const BOOT_STEPS = [[0, "Avvio del motore..."], [.22, "Caricamento dei sensori di rete..."], [.48, "Lettura dei dispositivi..."],
+  [.74, "Calibrazione del radar..."], [.9, "Quasi pronto..."]];
+let bootShown = 0;
+(function bootProgress() {
+  if ($("boot").classList.contains("done")) return;
+  const t = Math.min(1, performance.now() / 6000), target = Math.min(t * t * (3 - 2 * t), state ? 1 : .9);
+  bootShown = target >= 1 && target - bootShown < .004 ? 1 : bootShown + (target - bootShown) * .12;
+  const percent = Math.round(bootShown * 100);
+  $("bootBar").style.width = percent + "%";
+  $("bootPct").textContent = percent + "%";
+  $("boot").querySelector(".load").setAttribute("aria-valuenow", percent);
+  $("bootText").textContent = bootShown >= 1 ? "Sistema operativo." : !state && bootShown >= .88 ? "In attesa del motore..." : BOOT_STEPS.findLast(s => bootShown >= s[0])[1];
+  if (bootShown >= 1) introTimer = setTimeout(endIntro, 700);
+  else requestAnimationFrame(bootProgress);
+})();
 document.addEventListener("keydown", endIntro);
 
 /* ---------------------------------------------------------------- comandi */

@@ -58,6 +58,21 @@ class ParserTests(unittest.TestCase):
                 "self": False, "ip": "192.168.1.5"}
         self.assertEqual(hostscan.classify(host), "Windows")
 
+    def test_device_fingerprint(self):
+        base = {"name": "", "vendor": "", "ports": [], "ttl": 0, "mac": "", "gateway": False, "self": False, "ip": "192.168.1.9"}
+        # Cast con la sola porta 8009 e MAC Google: prima restava Sconosciuto
+        self.assertEqual(hostscan.classify({**base, "vendor": "Google", "ports": [8009], "ttl": 64}), "Web TV")
+        # il Nest Hub annuncia servizi Cast ma e' un display smart, non una TV
+        hub = {**base, "vendor": "Google", "ports": [8008, 8009], "model": "Google Nest Hub", "services": ["_googlecast._tcp"]}
+        self.assertEqual(hostscan.classify(hub), "IoT")
+        printer = {**base, "services": ["_ipp._tcp", "_pdl-datastream._tcp"]}
+        self.assertEqual(hostscan.classify(printer), "Stampante")
+        silent = {**base, "mac": "EC:BE:5F:8A:C5:80"}
+        self.assertEqual(hostscan.classify(silent), "Sconosciuto")
+        self.assertIn("OUI EC:BE:5F", silent["evidence"])
+        self.assertTrue(hostscan.generic_name("Host-002.homenet.telecomitalia.it"))
+        self.assertFalse(hostscan.generic_name("Salotto"))
+
 
 class PeerTests(unittest.TestCase):
     def test_lan_connections(self):

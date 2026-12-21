@@ -74,14 +74,14 @@ dispositivi, Wi-Fi e archivio. Per il Wi-Fi Windows può richiedere la posizione
 **Debian 12 / Ubuntu 22.04 o successivo**
 
 ```
-sudo apt install ./netradar-soc_3.1.3_all.deb
+sudo apt install ./netradar-soc_3.2.0_all.deb
 netradar-soc                      # senza privilegi: dispositivi e archivio, niente cattura
 sudo netradar-soc --no-browser    # con cattura: apri nel browser (da utente normale) l'indirizzo stampato
 ```
 
-**Arch Linux**: `sudo pacman -U netradar-soc-3.1.3-1-any.pkg.tar.xz`
+**Arch Linux**: `sudo pacman -U netradar-soc-3.2.0-1-any.pkg.tar.xz`
 
-**Slackware 15.0 o current**: `installpkg netradar-soc-3.1.3-noarch-1.txz` (da root). Per l'accesso in rete `chmod +x /etc/rc.d/rc.netradar-soc`.
+**Slackware 15.0 o current**: `installpkg netradar-soc-3.2.0-noarch-1.txz` (da root). Per l'accesso in rete `chmod +x /etc/rc.d/rc.netradar-soc`.
 
 Per la scansione Wi-Fi servono NetworkManager oppure `iw` (con root). Il log SSH è letto da `/var/log/auth.log`
 o da `journalctl` (root, o gruppi `adm` / `systemd-journal`).
