@@ -55,6 +55,11 @@ radar dei dispositivi, inventario Wi-Fi. Usala solo su reti tue o per le quali s
 Python (solo libreria standard) + interfaccia web locale. Lo stesso codice gira su Windows, Linux e macOS (quest'ultimo non ancora provato su un Mac).
 La versione classica C++/Direct2D (cartella superiore) resta intatta.
 
+## Novità della 3.4
+
+- **Radar:** la barra di scansione è una sola, sottile e nitida, con una scia a fosforo che sfuma in modo continuo.
+- **Avvio:** la firma «Armando Grossi» si scrive lettera per lettera seguendo il movimento del mouse; se il mouse sta fermo si completa da sola.
+
 ## Novità della 3.1
 
 - **Dashboard:** un grafico per ciascuno dei 10 attacchi, ognuno col suo colore, aggiornato in tempo reale.

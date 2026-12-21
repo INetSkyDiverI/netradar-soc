@@ -55,6 +55,11 @@ Wi-Fi inventory. Use it only on networks you own or are authorised to monitor.
 Python (standard library only) + local web interface. The same code runs on Windows, Linux and macOS (the latter not yet tested on a Mac).
 The interface, the command-line messages and the Windows installer are in Italian.
 
+## New in 3.4
+
+- **Radar:** the sweep is now a single thin, crisp bar with a phosphor trail that fades out smoothly.
+- **Startup:** the «Armando Grossi» signature is written letter by letter as you move the mouse; if the mouse stays still it completes by itself.
+
 ## New in 3.1
 
 - **Dashboard:** one live chart for each of the 10 attacks, each with its own colour.
