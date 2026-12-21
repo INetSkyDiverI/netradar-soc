@@ -74,14 +74,14 @@ still work. Windows may require location services for Wi-Fi scanning.
 **Debian 12 / Ubuntu 22.04 or later**
 
 ```
-sudo apt install ./netradar-soc_3.3.1_all.deb
+sudo apt install ./netradar-soc_3.4.0_all.deb
 netradar-soc                      # unprivileged: devices and archive, no capture
 sudo netradar-soc --no-browser    # with capture: open the printed address in your browser (as a normal user)
 ```
 
-**Arch Linux**: `sudo pacman -U netradar-soc-3.3.1-1-any.pkg.tar.xz`
+**Arch Linux**: `sudo pacman -U netradar-soc-3.4.0-1-any.pkg.tar.xz`
 
-**Slackware 15.0 or current**: `installpkg netradar-soc-3.3.1-noarch-1.txz` (as root). For network access, `chmod +x /etc/rc.d/rc.netradar-soc`.
+**Slackware 15.0 or current**: `installpkg netradar-soc-3.4.0-noarch-1.txz` (as root). For network access, `chmod +x /etc/rc.d/rc.netradar-soc`.
 
 **macOS 11 or later** (not yet tested on a Mac): install Python 3.9+, unzip the package and drag the app into
 Applications. The app is unsigned, so allow it on first launch. For packet capture, open `Avvia con cattura.command`.

@@ -1051,3 +1051,42 @@ $("pcap").onchange = async e => {
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
 
 poll();
+
+// Firma "Armando Grossi": si scrive lettera per lettera seguendo il movimento del mouse sull'intro.
+// Se il mouse sta fermo, dopo un attimo la scrittura prosegue da sola, cosi' il nome compare sempre per intero.
+(function signature() {
+  const name = document.querySelector(".credit b"), cur = name && name.querySelector(".cur");
+  if (!name) return;
+  const text = "Armando Grossi", letters = [];
+  name.textContent = "";
+  for (const ch of text) {
+    const span = document.createElement("span");
+    span.className = "ch"; span.textContent = ch === " " ? "\u00a0" : ch;
+    name.append(span); letters.push(span);
+  }
+  name.append(cur);
+  name.setAttribute("aria-label", text);
+  let shown = 0, travel = 0, last = null, idle = performance.now() + 2600;     // il blocco compare a 1,8 s: la scrittura da sola parte a 2,6 s
+  const write = n => {
+    while (n-- > 0 && shown < letters.length) {
+      letters[shown].classList.add("on");
+      shown++;
+    }
+    letters[Math.min(shown, letters.length - 1)].before(cur);
+    if (shown >= letters.length) name.append(cur);
+  };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { write(letters.length); return; }
+  document.addEventListener("pointermove", e => {
+    if (document.getElementById("boot").classList.contains("done")) return;
+    if (last) travel += Math.hypot(e.clientX - last[0], e.clientY - last[1]);
+    last = [e.clientX, e.clientY];
+    const steps = Math.floor(travel / 24);                                       // una lettera ogni 24 px di movimento
+    if (steps) { travel -= steps * 24; write(steps); }
+    idle = performance.now() + 1100;                                             // dopo 1,1 s di pausa riprende da sola
+  });
+  (function auto(now) {
+    if (shown >= letters.length || document.getElementById("boot").classList.contains("done")) return;
+    if (now > idle) { write(1); idle = now + 170; }
+    requestAnimationFrame(auto);
+  })(performance.now());
+})();

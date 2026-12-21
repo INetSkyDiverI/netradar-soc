@@ -142,7 +142,11 @@ td.mono { font-family: Consolas, monospace; }
   font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", monospace; }
 .credit small { color: #bff5e2; font-size: max(11px, 1.05cqw); letter-spacing: .12em; text-shadow: 0 1px 3px #000, 0 2px 12px #000; }
 .credit b { display: inline-flex; align-items: center; color: #fff; font-size: max(22px, 2.9cqw); font-weight: 700; line-height: 1.1; letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 1px 3px #000, 0 3px 14px #000; }
-.credit .cur { position: static; width: .5em; height: .95em; margin-left: .3em; background: #3dffb0; animation: blink 1.05s steps(1) infinite; }
+.credit .cur { position: relative; width: 0; height: .95em; overflow: visible; }
+.credit .cur::after { content: ""; position: absolute; left: .04em; top: 0; width: .09em; height: 100%; background: #3dffb0; box-shadow: 0 0 .5em #3dffb0, 0 0 1.2em #3dffb099; animation: blink 1.05s steps(1) infinite; }
+.credit .ch { opacity: 0; display: inline-block; white-space: pre; }
+.credit .ch.on { animation: ink .45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes ink { 0% { opacity: 0; transform: translateY(.3em) skewX(-12deg) scale(1.15); color: #3dffb0; filter: blur(4px); text-shadow: 0 0 .6em #3dffb0; } 55% { opacity: 1; color: #3dffb0; filter: blur(0); text-shadow: 0 0 .5em #3dffb0; } 100% { opacity: 1; transform: none; color: #fff; filter: none; } }
 .credit .trace { width: max(190px, 20cqw); height: auto; overflow: visible; }
 .credit .trace path { fill: none; stroke: #3dffb0; stroke-width: 1.6; stroke-linejoin: round; stroke-dasharray: 340; stroke-dashoffset: 340; animation: draw 1.3s 2.3s ease-out forwards; }
 .credit .trace circle { fill: #04120d; stroke: #3dffb0; stroke-width: 1.6; opacity: 0; animation: pad .4s 2.5s ease-out forwards; }
@@ -151,7 +155,7 @@ td.mono { font-family: Consolas, monospace; }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes pad { to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .credit .cur { animation: none; } .credit .trace path { stroke-dashoffset: 0; animation: none; } .credit .trace circle { opacity: 1; animation: none; } }
+@media (prefers-reduced-motion: reduce) { .credit .cur::after { animation: none; } .credit .ch { opacity: 1; animation: none !important; } .credit .trace path { stroke-dashoffset: 0; animation: none; } .credit .trace circle { opacity: 1; animation: none; } }
 .load { position: absolute; left: 33%; right: 38%; bottom: 6.2%; height: 8px; border: 1px solid #19e3b055; border-radius: 6px; background: #020a10b3; box-shadow: 0 0 18px #19e3b033, inset 0 1px 4px #000; overflow: hidden; }
 .load i { position: relative; display: block; width: 0; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #0fb894, #19e3b0 55%, #62e6ff); box-shadow: 0 0 14px #19e3b0; overflow: hidden; }
 .load i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff88 50%, transparent 70%); background-size: 220% 100%; animation: shine 1.4s linear infinite; }
