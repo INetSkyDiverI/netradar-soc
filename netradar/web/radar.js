@@ -253,18 +253,42 @@ class Radar {
   }
 
   drawSweep(c, cx, cy, r) {
-    const trail = 2.1, turn = Math.PI * 2;                 // radianti di persistenza
+    // Scia cinematografica: dissolvenza esponenziale lunga, fosforo che sfuma da menta a verde-azzurro,
+    // bordo anteriore morbido, luce additiva e fascio che si spegne verso il centro.
+    const trail = this.low ? 2.4 : 3.4, turn = Math.PI * 2;      // radianti di persistenza
+    const start = this.angle - Math.PI / 2;
+    c.save();
+    c.globalCompositeOperation = "lighter";
     if (c.createConicGradient) {
-      const gradient = c.createConicGradient(this.angle - Math.PI / 2 - trail, cx, cy), end = trail / turn;
-      gradient.addColorStop(0, "#2ee6a000"); gradient.addColorStop(end * .5, "#1fd0c012"); gradient.addColorStop(end * .85, "#2ee6a035");
-      gradient.addColorStop(end, this.low ? "#2ee6a040" : "#8affd690");
-      gradient.addColorStop(Math.min(1, end + .001), "#2ee6a000"); gradient.addColorStop(1, "#2ee6a000");
+      const gradient = c.createConicGradient(start - trail, cx, cy), end = trail / turn, steps = this.low ? 8 : 18;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps, a = Math.pow(t, 3.2);               // curva di decadimento: coda quasi invisibile, testa intensa
+        const g = Math.round(230 - 40 * t), b = Math.round(160 + 56 * (1 - t) * t * 2 + 40 * t);
+        const alpha = Math.round(a * (this.low ? 64 : 120)).toString(16).padStart(2, "0");
+        gradient.addColorStop(end * t, `#${Math.round(30 + 110 * t * t).toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${Math.min(255, b).toString(16).padStart(2, "0")}${alpha}`);
+      }
+      gradient.addColorStop(Math.min(1, end + .0025), "#2ee6a000");   // bordo anteriore sfumato, non netto
+      gradient.addColorStop(1, "#2ee6a000");
       c.fillStyle = gradient; dot(c, cx, cy, r);
+      if (!this.low) {                                            // alone interno: il fascio sembra emettere luce dal centro
+        const halo = c.createRadialGradient(cx, cy, 0, cx, cy, r);
+        halo.addColorStop(0, "#2ee6a000"); halo.addColorStop(.55, "#2ee6a000"); halo.addColorStop(1, "#5cffc01f");
+        c.save(); c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, r, start - .55, start + .01); c.closePath(); c.clip();
+        c.fillStyle = halo; dot(c, cx, cy, r); c.restore();
+      }
     }
     const x = cx + Math.sin(this.angle) * r, y = cy - Math.cos(this.angle) * r;
-    if (!this.low) { c.strokeStyle = "#5cffc04d"; c.lineWidth = 8; line(c, cx, cy, x, y); }
-    c.strokeStyle = "#dcfff2"; c.lineWidth = 1.8; line(c, cx, cy, x, y);
-    dot(c, x, y, 3.5, "#ffffff");
+    const beam = c.createLinearGradient(cx, cy, x, y);          // la linea nasce dal nulla al centro e si accende verso il bordo
+    beam.addColorStop(0, "#dcfff200"); beam.addColorStop(.35, "#9dffd848"); beam.addColorStop(1, "#eafff2f0");
+    if (!this.low) { c.strokeStyle = "#3dffb826"; c.lineWidth = 16; line(c, cx, cy, x, y); c.strokeStyle = "#5cffc040"; c.lineWidth = 7; line(c, cx, cy, x, y); }
+    c.strokeStyle = beam; c.lineWidth = 1.6; line(c, cx, cy, x, y);
+    if (!this.low) {                                            // bagliore sulla punta
+      const glow = c.createRadialGradient(x, y, 0, x, y, 22);
+      glow.addColorStop(0, "#ffffffcc"); glow.addColorStop(.25, "#9dffd860"); glow.addColorStop(1, "#2ee6a000");
+      c.fillStyle = glow; dot(c, x, y, 22);
+    }
+    c.restore();
+    dot(c, x, y, 2.6, "#ffffff");
   }
 
   drawSelf(c, time, cx, cy) {
