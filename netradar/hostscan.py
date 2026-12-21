@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ctypes
+import gzip
 import ipaddress
+import os
 import re
 import selectors
 import socket
@@ -49,8 +51,32 @@ def is_random_mac(mac: str) -> bool:
     return len(mac) > 1 and mac[1] in "26AE"
 
 
+_IEEE: dict[str, str] = {}
+_IEEE_LOADED = False
+
+
+def ieee_table() -> dict[str, str]:
+    """Registro IEEE dei produttori (netradar/data/oui.tsv.gz, creato da tools/build_oui.py); caricato alla prima richiesta."""
+    global _IEEE_LOADED
+    if not _IEEE_LOADED:
+        _IEEE_LOADED = True
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "oui.tsv.gz")
+        try:
+            with gzip.open(path, "rt", encoding="utf-8") as handle:
+                for line in handle:
+                    key, _, name = line.rstrip("\n").partition("\t")
+                    if name:
+                        _IEEE[key] = name
+        except (OSError, EOFError, UnicodeError):
+            pass
+    return _IEEE
+
+
 def vendor_for(mac: str) -> str:
-    return OUI.get(mac.replace(":", "")[:6].upper()) or ("MAC privato (casuale)" if is_random_mac(mac) else "")
+    if is_random_mac(mac):
+        return OUI.get(mac.replace(":", "")[:6].upper()) or "MAC privato (casuale)"
+    key = mac.replace(":", "")[:6].upper()
+    return OUI.get(key) or ieee_table().get(key, "")
 
 
 # ---------------------------------------------------------------- interfacce e input
@@ -380,6 +406,26 @@ def fingerprint(host: dict):
         host["name"] = better or host["name"]
 
 
+# Tipo probabile dal produttore del MAC (registro IEEE): la prima regola che corrisponde vale. (espressione, tipo, punti)
+VENDOR_KINDS = (
+    (r"^apple", "Apple", 75),
+    (r"raspberry", "Linux/Unix", 85),
+    (r"synology|qnap|asustor|terramaster|western digital|buffalo", "Linux/Unix", 70),
+    (r"espressif|sonos|tuya|shelly|allterco|itead|yeelight|lifx|signify|philips lighting|innr|ikea of sweden|xiaomi communications.*iot|aqara|lumi united", "IoT", 90),
+    (r"hikvision|dahua|axis comm|reolink|foscam|vivotek|ezviz|amcrest|uniview|hanwha|mobotix|lorex|annke|tiandy|zhejiang uniview", "Telecamera", 110),
+    (r"epson|brother|canon|xerox|ricoh|kyocera|lexmark|konica|oki data|zebra tech|dymo", "Stampante", 70),
+    (r"^roku", "Web TV", 100),
+    (r"vestel|vizio|hisense|^tcl|skyworth|changhong|konka|tpv |loewe|grundig|funai|arcelik|beko", "Web TV", 70),
+    (r"^lg electronics|^sony|panasonic|^sharp|^philips|toshiba", "Web TV", 45),
+    (r"samsung|xiaomi|huawei|honor device|oneplus|oppo|vivo mobile|realme|motorola|tecno|infinix|nothing tech|hmd global|nokia mobile|lenovo mobile", "Android", 55),
+    (r"amazon|google|nest|wyze|^ring |ecobee", "IoT", 40),
+    (r"tp-link|netgear|avm|fritz|ubiquiti|d-link|zyxel|mikrotik|routerboard|cisco|sagemcom|technicolor|arcadyan|askey|gemtek|gaoshengda|"
+     r"zte|tenda|linksys|belkin|draytek|juniper|aruba|ruckus|eero|sercomm|netcomm|actiontec|calix|nokia shanghai|alcatel|fiberhome|ubee|hitron|"
+     r"thomson|mercusys|comtrend|mitrastar|zhone|edimax|trendnet|totolink|cambium|engenius|ip-com|compal broadband|sky ?cp|hui zhou", "Router", 60),
+    (r"micro-star|^msi|gigabyte|asrock|asustek|^acer|^dell|hewlett|^hp |lenovo|fujitsu|microsoft|intel|compal|quanta|wistron|liteon|azurewave|"
+     r"foxconn|hon hai|killer networks|realtek", "Windows", 45),
+)
+
 # Parole trovate nelle risposte UPnP, mDNS, Cast e web: (espressione, tipo, punti, motivo).
 INFO_RULES = (
     (r"chromecast|googlecast|androidtvremote|webos|tizen|bravia|\broku\b|fire ?tv|mediarenderer|smart ?tv|apple ?tv|\bdial\b", "Web TV", 110, "servizio TV"),
@@ -433,13 +479,10 @@ def classify(host: dict) -> str:
         add("IoT", 100, "nome smart home")
     if has("linux", "debian", "ubuntu", "raspberry", "raspi", "pi-hole", "synology", "qnap", "truenas", "proxmox"):
         add("Linux/Unix", 90, "nome Linux")
-    for vendors, kind, points in ((("Apple",), "Apple", 75), (("Samsung", "Xiaomi"), "Android", 55), (("Raspberry Pi",), "Linux/Unix", 85),
-                                  (("Espressif", "Sonos"), "IoT", 90), (("Amazon", "Google"), "IoT", 40), (("Roku",), "Web TV", 100),
-                                  (("Epson", "Brother", "Canon"), "Stampante", 70), (("Hikvision", "Dahua"), "Telecamera", 110),
-                                  (("MSI", "Gigabyte", "ASRock"), "Windows", 45),
-                                  (("TP-Link", "Netgear", "AVM FRITZ!", "Ubiquiti", "D-Link", "Zyxel"), "Router", 60)):
-        if vendor in vendors:
+    for pattern, kind, points in VENDOR_KINDS:
+        if vendor and re.search(pattern, vendor.lower()):
             add(kind, points, f"MAC {vendor}")
+            break
     if ttl:
         if ttl <= 64:
             add("Linux/Unix", 36, "TTL 64")
@@ -478,9 +521,13 @@ def classify(host: dict) -> str:
     kind, score = max(scores.items(), key=lambda kv: kv[1], default=("Sconosciuto", 0))
     host["type"] = kind if score >= 36 else "Sconosciuto"
     host["confidence"] = min(score, 99)
-    if host["type"] == "Sconosciuto" and host["mac"] and not vendor:
-        label = "MAC senza servizi" if is_random_mac(host["mac"]) else f"produttore non in elenco (OUI {host['mac'][:8]})"
-        evidence.append(label)
+    if host["type"] == "Sconosciuto" and host["mac"]:
+        if is_random_mac(host["mac"]):
+            evidence.append("MAC privato senza servizi")
+        elif vendor:
+            evidence.append(f"produttore {vendor}")
+        else:
+            evidence.append(f"produttore non in elenco (OUI {host['mac'][:8]})")
     host["evidence"] = ", ".join(evidence) or "segnali deboli"
     return host["type"]
 

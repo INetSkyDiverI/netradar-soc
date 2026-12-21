@@ -138,12 +138,20 @@ td.mono { font-family: Consolas, monospace; }
 .ver { position: absolute; left: 5.3%; top: 24.7%; display: flex; align-items: center; gap: .6em; padding: .1em 1em; border: 1px solid #19e3b066; border-radius: 999px;
   background: linear-gradient(90deg, #19e3b01f, #62e6ff10); color: #9fe9d4; font-size: max(13px, 1.3cqw); letter-spacing: .22em; text-transform: uppercase; text-shadow: 0 0 10px #19e3b080; animation: rise .9s 1.2s ease-out both; }
 .ver b { color: #fff; font-size: 1.25em; letter-spacing: .08em; text-shadow: 0 0 14px #19e3b0; }
-.credit { position: absolute; right: 2.6%; bottom: 5%; text-align: right; animation: rise .9s 1.8s ease-out both; }
-.credit small { display: block; color: #8fc9bb; font-size: max(12px, 1.05cqw); letter-spacing: .38em; text-transform: uppercase; text-shadow: 0 2px 8px #000; }
-.credit b { display: block; margin-top: .05em; font: italic 400 max(28px, 3.8cqw)/1.05 "Segoe Script", "Lucida Handwriting", "Snell Roundhand", "Apple Chancery", "URW Chancery L", "Brush Script MT", cursive;
-  background: linear-gradient(100deg, #ffffff 10%, #62e6ff 55%, #19e3b0 95%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 0 14px #19e3b0a0) drop-shadow(0 3px 6px #000); }
-.credit span { display: block; margin-top: .35em; padding-top: .35em; border-top: 1px solid #3dffb066; color: #3dffb0; font-size: max(12px, 1.1cqw); letter-spacing: .9em; margin-right: -.9em; text-shadow: 0 0 10px #3dffb080; }
+.credit { position: absolute; right: 2.6%; bottom: 4.6%; display: grid; justify-items: end; gap: .35em; text-align: right; animation: rise .9s 1.8s ease-out both;
+  font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", monospace; }
+.credit small { color: #bff5e2; font-size: max(11px, 1.05cqw); letter-spacing: .12em; text-shadow: 0 1px 3px #000, 0 2px 12px #000; }
+.credit b { display: inline-flex; align-items: center; color: #fff; font-size: max(22px, 2.9cqw); font-weight: 700; line-height: 1.1; letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 1px 3px #000, 0 3px 14px #000; }
+.credit .cur { position: static; width: .5em; height: .95em; margin-left: .3em; background: #3dffb0; animation: blink 1.05s steps(1) infinite; }
+.credit .trace { width: max(190px, 20cqw); height: auto; overflow: visible; }
+.credit .trace path { fill: none; stroke: #3dffb0; stroke-width: 1.6; stroke-linejoin: round; stroke-dasharray: 340; stroke-dashoffset: 340; animation: draw 1.3s 2.3s ease-out forwards; }
+.credit .trace circle { fill: #04120d; stroke: #3dffb0; stroke-width: 1.6; opacity: 0; animation: pad .4s 2.5s ease-out forwards; }
+.credit .trace circle + circle { animation-delay: 3.5s; }
+.credit span { color: #9fc3cf; font-size: max(11px, 1.05cqw); letter-spacing: .14em; text-shadow: 0 1px 3px #000, 0 2px 8px #000; }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes pad { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .credit .cur { animation: none; } .credit .trace path { stroke-dashoffset: 0; animation: none; } .credit .trace circle { opacity: 1; animation: none; } }
 .load { position: absolute; left: 33%; right: 38%; bottom: 6.2%; height: 8px; border: 1px solid #19e3b055; border-radius: 6px; background: #020a10b3; box-shadow: 0 0 18px #19e3b033, inset 0 1px 4px #000; overflow: hidden; }
 .load i { position: relative; display: block; width: 0; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #0fb894, #19e3b0 55%, #62e6ff); box-shadow: 0 0 14px #19e3b0; overflow: hidden; }
 .load i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff88 50%, transparent 70%); background-size: 220% 100%; animation: shine 1.4s linear infinite; }

@@ -70,6 +70,13 @@ class ParserTests(unittest.TestCase):
         silent = {**base, "mac": "EC:BE:5F:8A:C5:80"}
         self.assertEqual(hostscan.classify(silent), "Sconosciuto")
         self.assertIn("OUI EC:BE:5F", silent["evidence"])
+        # produttore dal registro IEEE: prima questi due restavano Sconosciuto
+        self.assertIn("Vestel", hostscan.vendor_for("EC:BE:5F:8A:C5:80"))
+        tv = {**base, "mac": "EC:BE:5F:8A:C5:80", "vendor": hostscan.vendor_for("EC:BE:5F:8A:C5:80")}
+        self.assertEqual(hostscan.classify(tv), "Web TV")
+        extender = {**base, "mac": "14:EA:63:49:C4:31", "vendor": hostscan.vendor_for("14:EA:63:49:C4:31")}
+        self.assertEqual(hostscan.classify(extender), "Router")
+        self.assertEqual(hostscan.vendor_for("56:68:13:CC:BF:3F"), "MAC privato (casuale)")
         self.assertTrue(hostscan.generic_name("Host-002.homenet.telecomitalia.it"))
         self.assertFalse(hostscan.generic_name("Salotto"))
 
